@@ -39,7 +39,7 @@
         </div>
 
         @if ($promotion->status === \App\Models\ClassPromotion::SCHEDULED)
-            <div class="alert alert-info">
+            <div class="alert alert-info" data-persist-alert="true">
                 Until {{ $promotion->start_date->copy()->subDay()->format('Y-m-d') }} the old class goes on as usual (attendance, payments).
                 On {{ $promotion->start_date->format('Y-m-d') }} it closes by itself and the students' grade changes.
             </div>

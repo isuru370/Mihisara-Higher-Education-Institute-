@@ -30,7 +30,7 @@
         </div>
 
         @if ($errors->any())
-            <div class="alert alert-danger">
+            <div class="alert alert-danger" data-persist-alert="true">
                 @foreach ($errors->all() as $error)
                     <div>{{ $error }}</div>
                 @endforeach
@@ -101,7 +101,7 @@
                 </div>
 
                 @if ($paidAhead->isNotEmpty())
-                    <div class="alert alert-warning mx-4 mt-3 mb-0">
+                    <div class="alert alert-warning mx-4 mt-3 mb-0" data-persist-alert="true">
                         <strong>{{ $paidAhead->count() }} student(s) already paid the old class for a month from the start date.</strong>
                         That money stays with the old class; check it before promoting (see "Paid ahead" below).
                     </div>
