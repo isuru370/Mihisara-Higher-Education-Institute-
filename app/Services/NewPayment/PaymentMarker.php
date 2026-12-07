@@ -6,6 +6,7 @@ use App\Models\Payment;
 use App\Models\Student;
 use App\Models\StudentClassEnrollment;
 use App\Services\ReceiptNumberService;
+use App\Support\PromotedEnrollments;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 
@@ -128,6 +129,29 @@ class PaymentMarker
             throw new \InvalidArgumentException(
                 'Invalid payment month.'
             );
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | Promoted class: its old place takes only the months before the
+        | promotion (any old month); the start month and later are the new
+        | class's
+        |--------------------------------------------------------------------------
+        */
+
+        if (!$enrollment->is_active) {
+            $before = PromotedEnrollments::payableBefore($enrollment);
+
+            if (!$before) {
+                throw new \InvalidArgumentException('This class enrollment is not active.');
+            }
+
+            if ($paymentMonth->gte($before)) {
+                throw new \InvalidArgumentException(
+                    'This class was promoted from ' . $before->format('M Y') . '. Pay months before '
+                    . $before->format('M Y') . ' here; ' . $before->format('M Y') . ' and later go to the new class.'
+                );
+            }
         }
 
         /*

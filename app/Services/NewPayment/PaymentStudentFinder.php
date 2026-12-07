@@ -4,6 +4,7 @@ namespace App\Services\NewPayment;
 
 use App\Models\Student;
 use App\Models\StudentClassEnrollment;
+use App\Support\PromotedEnrollments;
 use Illuminate\Database\Eloquent\Collection;
 
 class PaymentStudentFinder
@@ -42,14 +43,22 @@ class PaymentStudentFinder
         return StudentClassEnrollment::query()
             ->where('student_id', $student->id)
             ->where('is_active', true)
-            ->with([
-                'studentClass.teacher',
-                'studentClass.subject',
-                'studentClass.grade',
+            ->with($this->relations())
+            ->get()
+            // a promoted class's old place: months before the promotion can still be paid
+            ->concat(PromotedEnrollments::forStudent($student->id, $this->relations()))
+            ->values();
+    }
 
-                'classCategoryFee.category',
-            ])
-            ->get();
+    private function relations(): array
+    {
+        return [
+            'studentClass.teacher',
+            'studentClass.subject',
+            'studentClass.grade',
+
+            'classCategoryFee.category',
+        ];
     }
 
     /**
@@ -59,17 +68,17 @@ class PaymentStudentFinder
         Student $student,
         int $enrollmentId
     ): ?StudentClassEnrollment {
-        return StudentClassEnrollment::query()
+        $enrollment = StudentClassEnrollment::query()
             ->where('id', $enrollmentId)
             ->where('student_id', $student->id)
-            ->where('is_active', true)
-            ->with([
-                'studentClass.teacher',
-                'studentClass.subject',
-                'studentClass.grade',
-
-                'classCategoryFee.category',
-            ])
+            ->with($this->relations())
             ->first();
+
+        // inactive: only the old place of a promoted class (its earlier months)
+        if (!$enrollment || (!$enrollment->is_active && PromotedEnrollments::payableBefore($enrollment) === null)) {
+            return null;
+        }
+
+        return $enrollment;
     }
 }

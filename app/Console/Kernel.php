@@ -23,6 +23,9 @@ class Kernel extends ConsoleKernel
     {
         $schedule->command('disable:expired-students')->dailyAt('00:00');
 
+        // Promote Class: the old class closes on the start date
+        $schedule->command('classes:apply-promotions')->hourly();
+
         $schedule->command('backup:database')
             ->dailyAt('20:00')
             ->timezone('Asia/Colombo');
