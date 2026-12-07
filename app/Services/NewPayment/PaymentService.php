@@ -80,13 +80,64 @@ class PaymentService
             ->whereIn('id', $ids)
             ->pluck('enrolled_at', 'id');
 
-        return array_map(function (array $class) use ($paid, $joined) {
+        $attendance = $this->attendanceByMonth($ids);
+
+        return array_map(function (array $class) use ($paid, $joined, $attendance) {
             $id = $class['enrollment_id'] ?? null;
             $class['paid_months'] = $paid[$id] ?? [];
             $class['enrolled_month'] = !empty($joined[$id]) ? substr((string) $joined[$id], 0, 7) : null;
+            $class['attendance_months'] = (object) ($attendance[$id] ?? []);
 
             return $class;
         }, $classes);
+    }
+
+    /**
+     * Per enrollment and month (last 12 months to 2 ahead): the class days
+     * of its class and category ("days", cancelled ones left out) and the days
+     * the student came ("attended"). {"2026-10": {"days": 4, "attended": 3}}
+     */
+    private function attendanceByMonth(array $enrollmentIds): array
+    {
+        $from = now()->startOfMonth()->subMonths(12)->toDateString();
+        $to = now()->startOfMonth()->addMonths(3)->toDateString();
+
+        $enrollments = DB::table('student_class_enrollments')
+            ->whereIn('id', $enrollmentIds)
+            ->get(['id', 'student_class_id', 'class_category_fee_id']);
+
+        $result = [];
+
+        foreach ($enrollments as $e) {
+            $days = DB::table('class_schedules')
+                ->where('student_class_id', $e->student_class_id)
+                ->when($e->class_category_fee_id, fn ($q) => $q->where('class_category_fee_id', $e->class_category_fee_id))
+                ->whereNull('deleted_at')
+                ->where('status', '!=', 'cancelled')
+                ->where('class_date', '>=', $from)
+                ->where('class_date', '<', $to)
+                ->pluck('class_date')
+                ->countBy(fn ($date) => substr((string) $date, 0, 7));
+
+            $attended = DB::table('student_attendances as a')
+                ->join('class_schedules as s', 's.id', '=', 'a.class_schedule_id')
+                ->where('a.student_class_enrollment_id', $e->id)
+                ->whereNull('a.deleted_at')
+                ->where('s.class_date', '>=', $from)
+                ->where('s.class_date', '<', $to)
+                ->distinct()
+                ->pluck('s.class_date')
+                ->countBy(fn ($date) => substr((string) $date, 0, 7));
+
+            foreach ($days->keys()->merge($attended->keys())->unique() as $month) {
+                $result[$e->id][$month] = [
+                    'days' => (int) ($days[$month] ?? 0),
+                    'attended' => (int) ($attended[$month] ?? 0),
+                ];
+            }
+        }
+
+        return $result;
     }
 
     /**

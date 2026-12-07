@@ -83,6 +83,33 @@ class NewPaymentPagesTest extends TestCase
         $this->assertSame('2026-09', $class['enrolled_month']);
     }
 
+    public function test_read_gives_class_days_and_attendance_per_month(): void
+    {
+        $enrollment = DB::table('student_class_enrollments')->find($this->enrollment);
+        $day = function (string $date, string $status = 'completed') use ($enrollment) {
+            return DB::table('class_schedules')->insertGetId([
+                'student_class_id' => $enrollment->student_class_id, 'class_category_fee_id' => $enrollment->class_category_fee_id,
+                'class_date' => $date, 'start_time' => '08:00:00', 'end_time' => '10:00:00', 'day_of_week' => 'saturday',
+                'status' => $status, 'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        };
+        $day('2026-11-07');
+        $day('2026-11-14');
+        $day('2026-11-21', 'cancelled');   // not a class day
+        $came = $day('2026-12-05');
+        $day('2026-12-12', 'scheduled');
+        DB::table('student_attendances')->insert([
+            'student_id' => $enrollment->student_id, 'class_schedule_id' => $came, 'student_class_enrollment_id' => $this->enrollment,
+            'attended_at' => '2026-12-05 08:05:00', 'mark_method' => 'qr_web', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $months = $this->actingAs($this->cashier)->postJson('/admin/new-payment/read', ['code' => 'SA10001'])
+            ->assertOk()->json('data.classes.0.attendance_months');
+
+        $this->assertSame(['days' => 2, 'attended' => 0], $months['2026-11']);
+        $this->assertSame(['days' => 2, 'attended' => 1], $months['2026-12']);
+    }
+
     public function test_a_wrong_id_is_not_found(): void
     {
         $this->actingAs($this->cashier)->postJson('/admin/new-payment/read', ['code' => 'NOPE'])->assertStatus(404);

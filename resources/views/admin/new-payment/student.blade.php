@@ -47,7 +47,7 @@
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 px-4 border-bottom">
                     <div>
                         <h5 class="fw-bold mb-0"><i class="bi bi-journal-bookmark-fill text-primary me-1"></i>Classes</h5>
-                        <small class="text-muted">One month at a time. Red: the payment month is this month or earlier.
+                        <small class="text-muted">PAY takes the payment month (tick "+ Pay this month too" for the next one as well). Red: the payment month is this month or earlier.
                             Keys: <kbd>1</kbd>–<kbd>9</kbd> select / unselect a class, <kbd>F8</kbd> pay the selected.</small>
                     </div>
                     <div class="d-flex gap-2">
@@ -171,6 +171,10 @@
         .np-row-due .np-class-name { color: #b91c1c; }
         .np-pay-month { font-size: 1.1rem; font-weight: 700; min-width: 92px; }
         .np-pay-month.is-due { color: #b91c1c; }
+        .np-att { font-size: .85rem; color: #475569; margin-top: .15rem; }
+        .np-att.is-zero { color: #b91c1c; font-weight: 700; }
+        .np-skip { font-size: .85rem; margin-top: .4rem; color: #475569; }
+        .np-skip.is-warn { color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: .3rem .55rem; display: inline-block; }
         .np-pay-big { font-size: 1.25rem; font-weight: 800; padding: .65rem 1.8rem; border-radius: 14px; letter-spacing: .05em; }
         .np-bar { position: fixed; left: 0; right: 0; bottom: 0; background: #0f172a; padding: .9rem 0; z-index: 1040; box-shadow: 0 -8px 24px rgba(0,0,0,.2); }
         .receipt-paper { width: 58mm; margin: 0 auto 1rem; padding: 4mm; background: #fff; color: #000; font-family: monospace; font-size: 13px; line-height: 1.5; border: 1px solid #e2e8f0; }
@@ -200,7 +204,8 @@
 
             let student = null;
             let classes = [];
-            let chosen = {};       // enrollment_id -> ['2026-11', ...]
+            let skipTo = {};       // enrollment_id -> month chosen instead of the next one (months not attended skipped)
+            let alsoNext = {};     // enrollment_id -> true: pay the next payment month too
             let ticked = {};       // enrollment_id -> true (rows ticked for "Pay selected")
             let toPay = [];        // [{item, month}]
             let lastReceipts = [];
@@ -237,18 +242,66 @@
                 return month;
             }
 
+            /** Payment month: the next one, or the month the cashier skipped to. */
+            function payMonth(item) {
+                return skipTo[item.enrollment_id] || nextDue(item);
+            }
+
             function isDue(item) {
-                const month = nextDue(item);
+                const month = payMonth(item);
                 return month !== null && month <= thisMonth;
             }
 
             function payable(item) {
-                return !item.is_free_card && R.resolveClassFee(item) > 0 && nextDue(item) !== null;
+                return !item.is_free_card && R.resolveClassFee(item) > 0 && payMonth(item) !== null;
             }
 
             function nextPayment(item) {
-                const month = nextDue(item);
-                return month ? addMonths(month, 1) : null;
+                const month = payMonth(item);
+                if (!month) return null;
+                const next = addMonths(month, 1);
+                return item.pay_before_month && next >= item.pay_before_month ? null : next;
+            }
+
+            /** The month(s) PAY takes: the payment month (+ the next one when ticked). */
+            function monthsToPay(item) {
+                if (!payable(item)) return [];
+                const list = [payMonth(item)];
+                if (alsoNext[item.enrollment_id] && nextPayment(item)) list.push(nextPayment(item));
+                return list;
+            }
+
+            /** {days, attended} of a class in a month ("2026-10"). */
+            function attendance(item, month) {
+                const a = (item.attendance_months || {})[month];
+                return a ? { days: Number(a.days || 0), attended: Number(a.attended || 0) } : { days: 0, attended: 0 };
+            }
+
+            function attendanceText(item, month) {
+                const a = attendance(item, month);
+                if (!a.days && !a.attended) return '<div class="np-att text-muted">No class days</div>';
+                const zero = a.attended === 0 && month <= thisMonth;
+                return '<div class="np-att' + (zero ? ' is-zero' : '') + '"><i class="bi bi-person-check me-1"></i>Attended '
+                    + a.attended + ' / ' + a.days + ' days</div>';
+            }
+
+            /**
+             * Months from the next payment month (up to this month) the student
+             * did not come to at all: they can be skipped. Returns
+             * {months: [...], to: first month after them} or null.
+             */
+            function notAttended(item) {
+                const start = nextDue(item);
+                if (!start || start > thisMonth) return null;
+                const months = [];
+                let m = start;
+                while (m <= thisMonth && attendance(item, m).attended === 0) {
+                    months.push(m);
+                    m = addMonths(m, 1);
+                }
+                if (!months.length) return null;
+                if (item.pay_before_month && m >= item.pay_before_month) return null;
+                return { months: months, to: m };
             }
 
             /* ---------------- load ---------------- */
@@ -267,12 +320,9 @@
 
                     student = json.data.student || {};
                     classes = json.data.classes || [];
-                    chosen = {};
+                    skipTo = {};
+                    alsoNext = {};
                     ticked = {};
-                    classes.forEach(function (item) {
-                        const due = payable(item) ? nextDue(item) : null;
-                        chosen[item.enrollment_id] = due ? [due] : [];
-                    });
 
                     renderStudent();
                     renderRows();
@@ -312,13 +362,32 @@
                     const due = canPay && isDue(item);
                     const sub = [item.category_name, item.teacher_initials, item.fee_option?.label].filter(Boolean).join(' · ');
 
-                    const month = canPay ? nextDue(item) : null;
+                    const month = canPay ? payMonth(item) : null;
+                    const next = canPay ? nextPayment(item) : null;
+                    const gap = canPay ? notAttended(item) : null;
+                    const n = monthsToPay(item).length;
+
+                    let note = '';
+                    if (skipTo[id]) {
+                        note = '<div class="np-skip">Skipped (not attended): ' + R.escapeHtml(skipTo[id + ':months'] || '')
+                            + ' <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-unskip="' + id + '">Undo</button></div>';
+                    } else if (gap) {
+                        note = '<div class="np-skip is-warn"><i class="bi bi-exclamation-triangle-fill me-1"></i>Not attended: '
+                            + gap.months.map(label).join(', ')
+                            + ' <button type="button" class="btn btn-sm btn-warning ms-1 py-0" data-skip="' + id + '">Skip to ' + label(gap.to) + '</button></div>';
+                    }
+
                     const monthCell = !canPay
                         ? (item.is_free_card ? '<span class="badge bg-info-subtle text-info-emphasis fs-6">Free card</span>' : '<span class="badge bg-success-subtle text-success-emphasis fs-6">Paid</span>')
                         : '<div class="d-flex align-items-center gap-3 flex-wrap">'
-                            + '<span class="np-pay-month' + (due ? ' is-due' : '') + '">' + label(month) + '</span>'
-                            + '<button type="button" class="btn btn-danger np-pay-big" data-pay="' + id + '"><i class="bi bi-cash-coin me-1"></i>PAY</button>'
-                            + '</div>';
+                            + '<div><div class="np-pay-month' + (due ? ' is-due' : '') + '">' + label(month) + '</div>' + attendanceText(item, month) + '</div>'
+                            + '<button type="button" class="btn btn-danger np-pay-big" data-pay="' + id + '"><i class="bi bi-cash-coin me-1"></i>PAY' + (n > 1 ? ' ×' + n : '') + '</button>'
+                            + '</div>' + note;
+
+                    const nextCell = !next ? '-'
+                        : '<div class="fw-semibold">' + label(next) + '</div>' + attendanceText(item, next)
+                            + '<div class="form-check mt-1"><input type="checkbox" class="form-check-input" id="np-next-' + id + '" data-next="' + id + '"'
+                            + (alsoNext[id] ? ' checked' : '') + '><label class="form-check-label small" for="np-next-' + id + '">+ Pay this month too</label></div>';
 
                     return '<tr class="' + (due ? 'np-row-due' : '') + (ticked[id] ? ' np-row-on' : '') + '">'
                         + '<td class="text-nowrap">' + (index < 9 ? '<kbd class="np-key">' + (index + 1) + '</kbd> ' : '')
@@ -326,8 +395,8 @@
                         + '<td><div class="fw-bold np-class-name">' + R.escapeHtml(item.class_name || '-') + '</div><small class="text-muted">' + R.escapeHtml(sub) + '</small></td>'
                         + '<td class="fw-semibold">' + R.escapeHtml(label(lastPaid(item))) + '</td>'
                         + '<td>' + monthCell + '</td>'
-                        + '<td class="fw-semibold">' + (canPay ? R.escapeHtml(label(nextPayment(item))) : '-') + '</td>'
-                        + '<td class="text-end fw-bold">' + (canPay ? 'Rs. ' + R.formatMoney(fee) : '-') + '</td>'
+                        + '<td>' + (canPay ? nextCell : '-') + '</td>'
+                        + '<td class="text-end fw-bold">' + (canPay ? 'Rs. ' + R.formatMoney(fee * n) + (n > 1 ? '<div class="small text-muted fw-normal">' + n + ' × ' + R.formatMoney(fee) + '</div>' : '') : '-') + '</td>'
                         + '</tr>';
                 }).join('');
 
@@ -335,7 +404,7 @@
             }
 
             function selectedItems() {
-                return classes.filter(function (item) { return ticked[item.enrollment_id] && (chosen[item.enrollment_id] || []).length; });
+                return classes.filter(function (item) { return ticked[item.enrollment_id] && monthsToPay(item).length; });
             }
 
             function updateBar() {
@@ -345,7 +414,7 @@
 
                 let count = 0, total = 0;
                 items.forEach(function (item) {
-                    const n = chosen[item.enrollment_id].length;
+                    const n = monthsToPay(item).length;
                     count += n;
                     total += n * R.resolveClassFee(item);
                 });
@@ -357,6 +426,28 @@
             /* ---------------- clicks ---------------- */
 
             document.getElementById('np-rows').addEventListener('click', function (e) {
+                const skip = e.target.closest('[data-skip]');
+                if (skip) {
+                    const item = classes.find(function (c) { return c.enrollment_id === Number(skip.dataset.skip); });
+                    const gap = notAttended(item);
+                    if (gap) {
+                        skipTo[item.enrollment_id] = gap.to;
+                        skipTo[item.enrollment_id + ':months'] = gap.months.map(label).join(', ');
+                        alsoNext[item.enrollment_id] = false;
+                    }
+                    renderRows();
+                    return;
+                }
+
+                const unskip = e.target.closest('[data-unskip]');
+                if (unskip) {
+                    delete skipTo[Number(unskip.dataset.unskip)];
+                    delete skipTo[unskip.dataset.unskip + ':months'];
+                    alsoNext[Number(unskip.dataset.unskip)] = false;
+                    renderRows();
+                    return;
+                }
+
                 const pay = e.target.closest('[data-pay]');
                 if (pay) {
                     const item = classes.find(function (c) { return c.enrollment_id === Number(pay.dataset.pay); });
@@ -367,6 +458,10 @@
             document.getElementById('np-rows').addEventListener('change', function (e) {
                 if (e.target.matches('[data-tick]')) {
                     ticked[Number(e.target.dataset.tick)] = e.target.checked;
+                    renderRows();
+                }
+                if (e.target.matches('[data-next]')) {
+                    alsoNext[Number(e.target.dataset.next)] = e.target.checked;
                     renderRows();
                 }
             });
@@ -389,7 +484,7 @@
             function openConfirm(items) {
                 toPay = [];
                 items.forEach(function (item) {
-                    (chosen[item.enrollment_id] || []).forEach(function (m) { toPay.push({ item: item, month: m }); });
+                    monthsToPay(item).forEach(function (m) { toPay.push({ item: item, month: m }); });
                 });
 
                 if (!toPay.length) {
