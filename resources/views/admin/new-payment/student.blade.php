@@ -47,7 +47,8 @@
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 px-4 border-bottom">
                     <div>
                         <h5 class="fw-bold mb-0"><i class="bi bi-journal-bookmark-fill text-primary me-1"></i>Classes</h5>
-                        <small class="text-muted">Tick the month(s) to pay. Red: a month up to this month is not paid.</small>
+                        <small class="text-muted">Tick the month(s) to pay. Red: a month up to this month is not paid.
+                            Keys: <kbd>1</kbd>–<kbd>9</kbd> select / unselect a class, <kbd>F8</kbd> pay the selected.</small>
                     </div>
                     <div class="d-flex gap-2">
                         <button type="button" class="btn btn-outline-primary" id="np-select-due"><i class="bi bi-check2-all me-1"></i>Select all due</button>
@@ -81,7 +82,7 @@
                 <div class="small text-white-50">Selected</div>
                 <div class="fs-5 fw-semibold"><span id="np-bar-count">0</span> class(es) · <span id="np-bar-months">0</span> month(s) · Rs. <span id="np-bar-total">0.00</span></div>
             </div>
-            <button type="button" class="btn btn-danger btn-lg px-5 fw-bold" id="np-bar-pay"><i class="bi bi-cash-coin me-2"></i>PAY SELECTED</button>
+            <button type="button" class="btn btn-danger btn-lg px-5 fw-bold" id="np-bar-pay"><i class="bi bi-cash-coin me-2"></i>PAY SELECTED <kbd class="ms-1">F8</kbd></button>
         </div>
     </div>
 
@@ -166,6 +167,8 @@
         .np-table td.text-end { white-space: nowrap; }
         .np-row-due { background: #fef2f2 !important; }
         .np-row-due td:first-child { box-shadow: inset 4px 0 0 #dc2626; }
+        .np-row-on { outline: 2px solid #2563eb; outline-offset: -2px; }
+        .np-key { background: #e2e8f0; color: #0f172a; font-weight: 700; }
         .np-row-due .np-class-name { color: #b91c1c; }
         .np-months { display: flex; flex-wrap: wrap; gap: .35rem; max-width: 420px; }
         .np-month { border: 1px solid #cbd5e1; background: #fff; border-radius: 10px; padding: .3rem .6rem; font-size: .9rem; font-weight: 600; cursor: pointer; user-select: none; }
@@ -322,7 +325,7 @@
                     return;
                 }
 
-                body.innerHTML = classes.map(function (item) {
+                body.innerHTML = classes.map(function (item, index) {
                     const id = item.enrollment_id;
                     const fee = R.resolveClassFee(item);
                     const canPay = payable(item);
@@ -343,8 +346,9 @@
                             ? '<button type="button" class="btn btn-danger np-pay-big" data-pay="' + id + '"><i class="bi bi-cash-coin me-1"></i>PAY</button>'
                             : '<button type="button" class="btn btn-outline-primary" data-pay="' + id + '">Pay</button>';
 
-                    return '<tr class="' + (due ? 'np-row-due' : '') + '">'
-                        + '<td>' + (canPay ? '<input type="checkbox" class="form-check-input fs-5" data-tick="' + id + '"' + (ticked[id] ? ' checked' : '') + '>' : '') + '</td>'
+                    return '<tr class="' + (due ? 'np-row-due' : '') + (ticked[id] ? ' np-row-on' : '') + '">'
+                        + '<td class="text-nowrap">' + (index < 9 ? '<kbd class="np-key">' + (index + 1) + '</kbd> ' : '')
+                        + (canPay ? '<input type="checkbox" class="form-check-input fs-5 align-middle" data-tick="' + id + '"' + (ticked[id] ? ' checked' : '') + '>' : '') + '</td>'
                         + '<td><div class="fw-bold np-class-name">' + R.escapeHtml(item.class_name || '-') + '</div><small class="text-muted">' + R.escapeHtml(sub) + '</small></td>'
                         + '<td class="fw-semibold">' + R.escapeHtml(label(lastPaid(item))) + '</td>'
                         + '<td>' + monthCell + '</td>'
@@ -401,7 +405,7 @@
             document.getElementById('np-rows').addEventListener('change', function (e) {
                 if (e.target.matches('[data-tick]')) {
                     ticked[Number(e.target.dataset.tick)] = e.target.checked;
-                    updateBar();
+                    renderRows();
                 }
             });
 
@@ -551,6 +555,20 @@
                     window.location.href = startUrl;
                 } else if (e.key === 'Escape' && !confirmOpen && !receiptOpen) {
                     window.location.href = startUrl;
+                } else if (!confirmOpen && !receiptOpen && !e.target.matches('input, select, textarea')) {
+                    // 1-9: select / unselect that class (the number on its row)
+                    if (/^[1-9]$/.test(e.key)) {
+                        const item = classes[Number(e.key) - 1];
+                        if (item && payable(item)) {
+                            e.preventDefault();
+                            ticked[item.enrollment_id] = !ticked[item.enrollment_id];
+                            renderRows();
+                        }
+                    } else if (e.key === 'F8') {
+                        // pay the selected classes
+                        e.preventDefault();
+                        if (selectedItems().length) openConfirm(selectedItems());
+                    }
                 }
             });
 
