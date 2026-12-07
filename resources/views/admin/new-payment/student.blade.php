@@ -5,10 +5,10 @@
 
 {{--
     Step 2 of New Payment: the student (photo, name, grade, guardian mobile)
-    and their classes: last payment, month(s) to pay, next payment month.
-    Classes with a month to pay up to this month are red with a big PAY.
-    Several classes and several months can be paid together: one receipt per
-    month (the same receipt as before, in a bigger font).
+    and their classes: last payment month, payment month (one month: the one
+    after the last payment, or this month when nothing is paid yet) with a big
+    red PAY, next payment month. Several classes can be paid together (one
+    month each); one receipt per month (the same receipt, in a bigger font).
 --}}
 @php
     // no photo: a plain outline (no image file needed)
@@ -47,7 +47,7 @@
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 px-4 border-bottom">
                     <div>
                         <h5 class="fw-bold mb-0"><i class="bi bi-journal-bookmark-fill text-primary me-1"></i>Classes</h5>
-                        <small class="text-muted">Tick the month(s) to pay. Red: a month up to this month is not paid.
+                        <small class="text-muted">One month at a time. Red: the payment month is this month or earlier.
                             Keys: <kbd>1</kbd>–<kbd>9</kbd> select / unselect a class, <kbd>F8</kbd> pay the selected.</small>
                     </div>
                     <div class="d-flex gap-2">
@@ -65,7 +65,6 @@
                                 <th>Payment month</th>
                                 <th>Next payment month</th>
                                 <th class="text-end">Fee</th>
-                                <th class="text-center" style="width:150px"></th>
                             </tr>
                         </thead>
                         <tbody id="np-rows"></tbody>
@@ -80,7 +79,7 @@
         <div class="container-fluid d-flex flex-wrap align-items-center justify-content-between gap-3">
             <div class="text-white">
                 <div class="small text-white-50">Selected</div>
-                <div class="fs-5 fw-semibold"><span id="np-bar-count">0</span> class(es) · <span id="np-bar-months">0</span> month(s) · Rs. <span id="np-bar-total">0.00</span></div>
+                <div class="fs-5 fw-semibold"><span id="np-bar-count">0</span> class(es) · Rs. <span id="np-bar-total">0.00</span></div>
             </div>
             <button type="button" class="btn btn-danger btn-lg px-5 fw-bold" id="np-bar-pay"><i class="bi bi-cash-coin me-2"></i>PAY SELECTED <kbd class="ms-1">F8</kbd></button>
         </div>
@@ -170,12 +169,9 @@
         .np-row-on { outline: 2px solid #2563eb; outline-offset: -2px; }
         .np-key { background: #e2e8f0; color: #0f172a; font-weight: 700; }
         .np-row-due .np-class-name { color: #b91c1c; }
-        .np-months { display: flex; flex-wrap: wrap; gap: .35rem; max-width: 420px; }
-        .np-month { border: 1px solid #cbd5e1; background: #fff; border-radius: 10px; padding: .3rem .6rem; font-size: .9rem; font-weight: 600; cursor: pointer; user-select: none; }
-        .np-month.is-due { border-color: #fca5a5; color: #b91c1c; }
-        .np-month.is-on { background: #2563eb; border-color: #2563eb; color: #fff; }
-        .np-month.is-due.is-on { background: #dc2626; border-color: #dc2626; }
-        .np-pay-big { font-size: 1.15rem; font-weight: 800; padding: .6rem 1.4rem; border-radius: 14px; letter-spacing: .04em; }
+        .np-pay-month { font-size: 1.1rem; font-weight: 700; min-width: 92px; }
+        .np-pay-month.is-due { color: #b91c1c; }
+        .np-pay-big { font-size: 1.25rem; font-weight: 800; padding: .65rem 1.8rem; border-radius: 14px; letter-spacing: .05em; }
         .np-bar { position: fixed; left: 0; right: 0; bottom: 0; background: #0f172a; padding: .9rem 0; z-index: 1040; box-shadow: 0 -8px 24px rgba(0,0,0,.2); }
         .receipt-paper { width: 58mm; margin: 0 auto 1rem; padding: 4mm; background: #fff; color: #000; font-family: monospace; font-size: 13px; line-height: 1.5; border: 1px solid #e2e8f0; }
         .receipt-paper strong { font-size: 14px; }
@@ -230,45 +226,29 @@
             }
 
             /**
-             * Months that can be ticked: unpaid ones from the first month paid
-             * (or the month the student joined, when nothing is paid yet; at
-             * most 12 back) to 2 months ahead.
+             * The one month to pay now: the month after the last payment, or
+             * this month when nothing is paid yet. A promoted class's old place
+             * only takes months before its pay_before_month (null: nothing to pay).
              */
-            function months(item) {
-                const paidList = item.paid_months || [];
-                const paid = new Set(paidList);
-                let start = paidList[0] || item.enrolled_month || lastPaid(item) || thisMonth;
-                const floor = addMonths(thisMonth, -11);
-                if (start < floor) start = floor;
-                let end = addMonths(thisMonth, 2);
-                if (item.pay_before_month) end = addMonths(item.pay_before_month, -1);   // a promoted class's old place
-
-                const list = [];
-                for (let m = start; m <= end && list.length < 24; m = addMonths(m, 1)) {
-                    if (!paid.has(m)) list.push(m);
-                }
-                return list;
-            }
-
-            /** The month to pay first: the one after the last payment (or the first unpaid). */
             function nextDue(item) {
-                const list = months(item);
                 const last = lastPaid(item);
-                return list.find(function (m) { return !last || m > last; }) || list[0] || null;
+                const month = last ? addMonths(last, 1) : thisMonth;
+                if (item.pay_before_month && month >= item.pay_before_month) return null;
+                return month;
             }
 
             function isDue(item) {
-                return months(item).some(function (m) { return m <= thisMonth; });
+                const month = nextDue(item);
+                return month !== null && month <= thisMonth;
             }
 
             function payable(item) {
-                return !item.is_free_card && R.resolveClassFee(item) > 0 && months(item).length > 0;
+                return !item.is_free_card && R.resolveClassFee(item) > 0 && nextDue(item) !== null;
             }
 
             function nextPayment(item) {
-                const picked = (chosen[item.enrollment_id] || []).slice().sort();
-                const base = picked.length ? picked[picked.length - 1] : lastPaid(item);
-                return base ? addMonths(base, 1) : (nextDue(item) || thisMonth);
+                const month = nextDue(item);
+                return month ? addMonths(month, 1) : null;
             }
 
             /* ---------------- load ---------------- */
@@ -320,7 +300,7 @@
                 const body = document.getElementById('np-rows');
 
                 if (!classes.length) {
-                    body.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-5">This student has no active classes.</td></tr>';
+                    body.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-5">This student has no active classes.</td></tr>';
                     updateBar();
                     return;
                 }
@@ -330,21 +310,15 @@
                     const fee = R.resolveClassFee(item);
                     const canPay = payable(item);
                     const due = canPay && isDue(item);
-                    const picked = chosen[id] || [];
                     const sub = [item.category_name, item.teacher_initials, item.fee_option?.label].filter(Boolean).join(' · ');
 
+                    const month = canPay ? nextDue(item) : null;
                     const monthCell = !canPay
-                        ? (item.is_free_card ? '<span class="badge bg-info-subtle text-info-emphasis fs-6">Free card</span>' : '<span class="text-muted">-</span>')
-                        : '<div class="np-months">' + months(item).map(function (m) {
-                            const cls = ['np-month', m <= thisMonth ? 'is-due' : '', picked.includes(m) ? 'is-on' : ''].join(' ');
-                            return '<span class="' + cls + '" data-id="' + id + '" data-month="' + m + '">' + label(m) + '</span>';
-                        }).join('') + '</div>';
-
-                    const action = !canPay
-                        ? (item.is_free_card ? '' : '<span class="badge bg-success-subtle text-success-emphasis fs-6">Paid</span>')
-                        : due
-                            ? '<button type="button" class="btn btn-danger np-pay-big" data-pay="' + id + '"><i class="bi bi-cash-coin me-1"></i>PAY</button>'
-                            : '<button type="button" class="btn btn-outline-primary" data-pay="' + id + '">Pay</button>';
+                        ? (item.is_free_card ? '<span class="badge bg-info-subtle text-info-emphasis fs-6">Free card</span>' : '<span class="badge bg-success-subtle text-success-emphasis fs-6">Paid</span>')
+                        : '<div class="d-flex align-items-center gap-3 flex-wrap">'
+                            + '<span class="np-pay-month' + (due ? ' is-due' : '') + '">' + label(month) + '</span>'
+                            + '<button type="button" class="btn btn-danger np-pay-big" data-pay="' + id + '"><i class="bi bi-cash-coin me-1"></i>PAY</button>'
+                            + '</div>';
 
                     return '<tr class="' + (due ? 'np-row-due' : '') + (ticked[id] ? ' np-row-on' : '') + '">'
                         + '<td class="text-nowrap">' + (index < 9 ? '<kbd class="np-key">' + (index + 1) + '</kbd> ' : '')
@@ -353,8 +327,7 @@
                         + '<td class="fw-semibold">' + R.escapeHtml(label(lastPaid(item))) + '</td>'
                         + '<td>' + monthCell + '</td>'
                         + '<td class="fw-semibold">' + (canPay ? R.escapeHtml(label(nextPayment(item))) : '-') + '</td>'
-                        + '<td class="text-end fw-bold">' + (canPay ? 'Rs. ' + R.formatMoney(fee * Math.max(picked.length, 1)) + (picked.length > 1 ? '<div class="small text-muted fw-normal">' + picked.length + ' × ' + R.formatMoney(fee) + '</div>' : '') : '-') + '</td>'
-                        + '<td class="text-center">' + action + '</td>'
+                        + '<td class="text-end fw-bold">' + (canPay ? 'Rs. ' + R.formatMoney(fee) : '-') + '</td>'
                         + '</tr>';
                 }).join('');
 
@@ -377,7 +350,6 @@
                     total += n * R.resolveClassFee(item);
                 });
                 document.getElementById('np-bar-count').textContent = items.length;
-                document.getElementById('np-bar-months').textContent = count;
                 document.getElementById('np-bar-total').textContent = R.formatMoney(total);
                 bar.classList.remove('d-none');
             }
@@ -385,16 +357,6 @@
             /* ---------------- clicks ---------------- */
 
             document.getElementById('np-rows').addEventListener('click', function (e) {
-                const chip = e.target.closest('.np-month');
-                if (chip) {
-                    const id = Number(chip.dataset.id);
-                    const list = chosen[id] || [];
-                    const m = chip.dataset.month;
-                    chosen[id] = list.includes(m) ? list.filter(function (x) { return x !== m; }) : list.concat([m]).sort();
-                    renderRows();
-                    return;
-                }
-
                 const pay = e.target.closest('[data-pay]');
                 if (pay) {
                     const item = classes.find(function (c) { return c.enrollment_id === Number(pay.dataset.pay); });
@@ -413,8 +375,6 @@
                 classes.forEach(function (item) {
                     if (payable(item) && isDue(item)) {
                         ticked[item.enrollment_id] = true;
-                        // every unpaid month up to this month
-                        chosen[item.enrollment_id] = months(item).filter(function (m) { return m <= thisMonth; });
                     }
                 });
                 renderRows();
