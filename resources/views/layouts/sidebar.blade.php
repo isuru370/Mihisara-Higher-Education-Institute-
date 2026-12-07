@@ -59,7 +59,7 @@
             @if (hasPermission('new-payment.index'))
                 <div class="nav-item">
                     <button type="button"
-                        class="nav-link-custom {{ request()->routeIs('admin.new-payment.index') ? 'active' : '' }}"
+                        class="nav-link-custom {{ request()->routeIs('admin.new-payment.*') ? 'active' : '' }}"
                         data-route="admin.new-payment.index"
                         data-href="{{ route('admin.new-payment.index') }}">
                         <i class="bi bi-credit-card-fill"></i>

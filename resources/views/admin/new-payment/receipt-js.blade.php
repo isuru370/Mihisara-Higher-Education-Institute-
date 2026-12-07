@@ -1,0 +1,358 @@
+{{-- Receipt helpers for the payment pages: the same receipt as before, in a bigger font. --}}
+<script>
+    window.NpReceipt = (function () {
+            function formatMoney(value) {
+                return Number(value || 0).toLocaleString('en-US', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2
+                });
+            }
+
+            function escapeHtml(value) {
+                return String(value ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | Class Fee Resolver
+            |--------------------------------------------------------------------------
+            */
+
+            function resolveClassFee(item) {
+                if (!item) return 0;
+
+                const candidates = [
+                    item.class_fee,
+                    item.final_fee,
+                    item.total_fee,
+                    item.fee?.class_fee,
+                    item.fee?.final_fee
+                ];
+
+                for (const candidate of candidates) {
+                    const value = Number(candidate ?? 0);
+
+                    if (value > 0) {
+                        return value;
+                    }
+                }
+
+                return 0;
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | Receipt Format Helpers
+            |--------------------------------------------------------------------------
+            */
+
+            function formatReceiptMonth(value) {
+                if (!value) return '-';
+
+                try {
+                    let normalized = String(value);
+
+                    if (/^\d{4}-\d{2}$/.test(normalized)) {
+                        normalized = normalized + '-01';
+                    }
+
+                    if (/T\d{2}:\d{2}/.test(normalized)) {
+                        normalized = normalized.split('T')[0];
+                    }
+
+                    const parts = normalized.split('-');
+
+                    if (parts.length === 3) {
+                        const d = new Date(
+                            parseInt(parts[0]),
+                            parseInt(parts[1]) - 1,
+                            parseInt(parts[2])
+                        );
+
+                        if (!isNaN(d.getTime())) {
+                            return d.toLocaleDateString('en-US', {
+                                month: 'long',
+                                year: 'numeric'
+                            });
+                        }
+                    }
+
+                    return String(value);
+                } catch (e) {
+                    return String(value);
+                }
+            }
+
+            function formatReceiptDate(value) {
+                if (!value) return '-';
+
+                try {
+                    let normalized = String(value);
+
+                    if (/T\d{2}:\d{2}/.test(normalized)) {
+                        normalized = normalized.split('T')[0];
+                    }
+
+                    const parts = normalized.split('-');
+
+                    if (parts.length === 3) {
+                        const d = new Date(
+                            parseInt(parts[0]),
+                            parseInt(parts[1]) - 1,
+                            parseInt(parts[2])
+                        );
+
+                        if (!isNaN(d.getTime())) {
+                            return d.toLocaleDateString('en-GB', {
+                                day: '2-digit',
+                                month: '2-digit',
+                                year: 'numeric'
+                            });
+                        }
+                    }
+
+                    return String(value);
+                } catch (e) {
+                    return String(value);
+                }
+            }
+
+            function formatReceiptTime(value) {
+                if (!value) return '-';
+
+                try {
+                    if (/^\d{2}:\d{2}(:\d{2})?$/.test(String(value))) {
+                        return String(value);
+                    }
+
+                    if (/T\d{2}:\d{2}/.test(String(value))) {
+                        const timePart = String(value).split('T')[1] || '';
+                        const clean = timePart.replace(/Z$/, '').split('.')[0];
+
+                        if (/^\d{2}:\d{2}:\d{2}$/.test(clean)) {
+                            return clean;
+                        }
+                    }
+
+                    const d = new Date(value);
+
+                    if (isNaN(d.getTime())) {
+                        return String(value);
+                    }
+
+                    return d.toLocaleTimeString('en-GB', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                        hour12: false
+                    });
+                } catch (e) {
+                    return String(value);
+                }
+            }
+
+            function buildReceiptHtml(receipt) {
+
+                if (!receipt) {
+                    return '';
+                }
+
+                const rows =
+                    receipt.rows ||
+                    receipt.payments || [];
+
+                const student =
+                    receipt.student ||
+                    rows[0]?.student || {};
+
+                const paymentDate =
+                    receipt.payment_date ||
+                    rows[0]?.payment_date ||
+                    new Date();
+
+                const paymentTime =
+                    receipt.payment_time ||
+                    rows[0]?.payment_time ||
+                    new Date();
+
+                const paymentMethod =
+                    receipt.payment_method ||
+                    rows[0]?.payment_method ||
+                    '-';
+
+                let html = `
+                    <div id="receipt-print-area" class="receipt-paper">
+                        <div class="text-center">
+                            <strong>{{ config('app.name') }}</strong><br>
+                            PAYMENT RECEIPT
+                        </div>
+                        <div class="receipt-line"></div>
+
+                        Student ID: ${escapeHtml(student.custom_id || '-')}<br>
+                        Student: ${escapeHtml(student.initial_name || student.full_name || '-')}<br>
+                        Date: ${escapeHtml(formatReceiptDate(paymentDate))}<br>
+                        Time: ${escapeHtml(formatReceiptTime(paymentTime))}
+                        <div class="receipt-line"></div>
+                `;
+
+                if (rows.length) {
+
+                    rows.forEach(function(row) {
+
+                        const classFee = Number(
+                            row.class_fee ??
+                            row.final_fee ??
+                            row.total_fee ??
+                            0
+                        );
+
+                        const className =
+                            row.class_name ||
+                            row.class?.class_name ||
+                            '-';
+
+                        const category =
+                            row.category ||
+                            row.class?.category_name ||
+                            row.class?.category?.name ||
+                            '-';
+
+                        const grade =
+                            row.grade ||
+                            row.class?.grade ||
+                            '-';
+
+                        const teacher =
+                            row.teacher ||
+                            row.class?.teacher_initials ||
+                            '-';
+
+                        const month =
+                            row.payment_month ||
+                            row.class?.payment_month ||
+                            '-';
+
+                        const receiptNumber =
+                            row.receipt_number ||
+                            row.class?.receipt_number ||
+                            '-';
+
+                        const paymentStatus =
+                            row.payment_status ||
+                            row.status ||
+                            '-';
+
+                        html += `
+    <div class="receipt-item">
+
+        <strong>${escapeHtml(className)}</strong><br>
+
+        Category: ${escapeHtml(category)}<br>
+
+        Grade: ${escapeHtml(grade)}<br>
+
+        Teacher: ${escapeHtml(teacher)}<br>
+
+        Month: ${escapeHtml(
+            formatReceiptMonth(month)
+        )}<br>
+
+        Receipt: ${escapeHtml(receiptNumber)}<br>
+
+        Class Fee: Rs. ${formatMoney(classFee)}<br>
+
+        Payment Status: ${escapeHtml(
+            String(paymentStatus).toUpperCase()
+        )}
+
+    </div>
+
+    <div class="receipt-line"></div>
+`;
+                    });
+
+                } else {
+
+                    html += `
+                        <div class="receipt-item text-center text-muted">
+                            No payment rows available.
+                        </div>
+                        <div class="receipt-line"></div>
+                    `;
+                }
+
+                const totalClassFee = Number(
+                    receipt.summary?.total_class_fee || 0
+                );
+
+                html += `
+    <div class="receipt-summary">
+
+        <strong>
+            TOTAL FEE: Rs. ${formatMoney(totalClassFee)}
+        </strong>
+
+    </div>
+
+    <div class="receipt-line"></div>
+
+    Payment: ${escapeHtml(paymentMethod || '-')}
+
+    <br><br>
+
+    <div class="text-center">
+        Thank You!
+    </div>
+
+    </div>
+`;
+
+                return html;
+            }
+
+
+        // 58 mm paper: the same details, a bigger font
+        const PRINT_CSS = '@page{size:58mm auto;margin:0}html,body{margin:0;padding:0;width:58mm}'
+            + 'body{font-family:monospace;font-size:13px;color:#000;background:#fff}'
+            + '.receipt-paper{width:58mm;box-sizing:border-box;padding:3mm;font-size:13px;line-height:1.5}'
+            + '.receipt-paper strong{font-size:14px}.receipt-line{border-top:1px dashed #000;margin:7px 0}'
+            + '.receipt-summary{line-height:1.6;font-size:15px}.receipt-item{line-height:1.5;word-break:break-word}'
+            + '.text-center{text-align:center}';
+
+        /** Print one or more receipts (one per month) in one go. */
+        function print(receipts) {
+            const list = (Array.isArray(receipts) ? receipts : [receipts]).filter(Boolean);
+            if (!list.length) return false;
+
+            const win = window.open('', '_blank', 'width=420,height=760');
+            if (!win) return false;
+
+            const body = list.map(buildReceiptHtml).join('<div style="page-break-after:always"></div>');
+            win.document.open();
+            win.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Payment Receipt</title><style>'
+                + PRINT_CSS + '</style></head><body>' + body + '</body></html>');
+            win.document.close();
+            win.focus();
+            setTimeout(function () {
+                win.print();
+                setTimeout(function () { win.close(); }, 500);
+            }, 300);
+
+            return true;
+        }
+
+        return {
+            formatMoney: formatMoney,
+            escapeHtml: escapeHtml,
+            resolveClassFee: resolveClassFee,
+            formatReceiptMonth: formatReceiptMonth,
+            build: buildReceiptHtml,
+            print: print,
+        };
+    })();
+</script>

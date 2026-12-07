@@ -345,6 +345,11 @@ Route::middleware([
                 Route::get('/', 'index')
                     ->name('index');
 
+                // step 2: one student's classes and months to pay
+                Route::get('/student/{code}', 'student')
+                    ->where('code', '[^/]+')
+                    ->name('student');
+
                 /*
         |--------------------------------------------------------------------------
         | Read Student
