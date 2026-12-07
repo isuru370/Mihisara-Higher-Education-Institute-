@@ -48,9 +48,45 @@ class PaymentService
             'student' => $this->dataBuilder
                 ->student($student),
 
-            'classes' => $this->dataBuilder
-                ->classes($enrollments),
+            'classes' => $this->withPaidMonths(
+                $this->dataBuilder->classes($enrollments)
+            ),
         ];
+    }
+
+    /**
+     * Each class's paid months ("2026-10", ...) and the month the student
+     * joined: the payment screen shows which months are still to pay.
+     */
+    private function withPaidMonths(array $classes): array
+    {
+        $ids = array_filter(array_column($classes, 'enrollment_id'));
+
+        if (empty($ids)) {
+            return $classes;
+        }
+
+        $paid = DB::table('payments')
+            ->whereIn('student_class_enrollment_id', $ids)
+            ->where('status', 'completed')
+            ->whereNotNull('payment_month')
+            ->get(['student_class_enrollment_id', 'payment_month'])
+            ->groupBy('student_class_enrollment_id')
+            ->map(fn ($rows) => $rows
+                ->map(fn ($row) => substr((string) $row->payment_month, 0, 7))
+                ->unique()->sort()->values()->all());
+
+        $joined = DB::table('student_class_enrollments')
+            ->whereIn('id', $ids)
+            ->pluck('enrolled_at', 'id');
+
+        return array_map(function (array $class) use ($paid, $joined) {
+            $id = $class['enrollment_id'] ?? null;
+            $class['paid_months'] = $paid[$id] ?? [];
+            $class['enrolled_month'] = !empty($joined[$id]) ? substr((string) $joined[$id], 0, 7) : null;
+
+            return $class;
+        }, $classes);
     }
 
     /**

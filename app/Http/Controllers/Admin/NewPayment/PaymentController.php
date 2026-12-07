@@ -20,9 +20,19 @@ class PaymentController extends Controller
      *
      * GET /admin/new-payment
      */
+    /** Step 1: scan / type the student ID. */
     public function index()
     {
         return view('admin.new-payment.index');
+    }
+
+    /** Step 2: the student's classes and months to pay. */
+    public function student(Request $request, string $code)
+    {
+        return view('admin.new-payment.student', [
+            'code' => trim($code),
+            'markMethod' => $request->query('m') === 'qr_web' ? 'qr_web' : 'manual_web',
+        ]);
     }
 
     /**
