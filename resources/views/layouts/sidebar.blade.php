@@ -232,6 +232,18 @@
                 </div>
             @endif
 
+            @if (hasPermission('class-promotions.index'))
+                <div class="nav-item">
+                    <button type="button"
+                        class="nav-link-custom {{ request()->routeIs('admin.class-promotions.*') ? 'active' : '' }}"
+                        data-route="admin.class-promotions.index"
+                        data-href="{{ route('admin.class-promotions.index') }}">
+                        <i class="bi bi-arrow-up-circle-fill"></i>
+                        <span>Promote Class</span>
+                    </button>
+                </div>
+            @endif
+
             @if (hasPermission('class-schedules.index'))
                 <div class="nav-item">
                     <button type="button"

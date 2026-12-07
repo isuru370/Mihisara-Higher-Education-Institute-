@@ -124,7 +124,9 @@ class StudentPaymentReadController extends Controller
             ->get()
             ->map(function ($enrollment) use ($studentId) {
                 $studentClass = $enrollment->studentClass;
-                $lastPayment = $enrollment->payments->first();
+                $lastPayment = $enrollment->payments->first()
+                    // promoted to this class and nothing paid here yet: the old class's
+                    ?? \App\Support\PromotedEnrollments::previousLastPayment($enrollment);
 
                 $classCategoryFeeId = $enrollment->classCategoryFee?->id
                     ? (int) $enrollment->classCategoryFee->id
@@ -172,6 +174,9 @@ class StudentPaymentReadController extends Controller
 
         return [
             'payment_id' => $payment->id,
+
+            // paid to the class the student was promoted from (null: this class)
+            'previous_class' => $payment->previous_class_name ?? null,
 
             'amount' => $payment->amount,
 

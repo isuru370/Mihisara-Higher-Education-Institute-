@@ -577,7 +577,7 @@
                             <td>
                                 ${cls.last_payment ?
                         `<div class="fw-bold">Rs. ${formatMoney(cls.last_payment.amount)}</div>
-                                     <small class="text-muted">${escapeHtml(cls.last_payment.payment_month || '-')}</small>
+                                     <small class="text-muted">${escapeHtml(cls.last_payment.payment_month || '-')}${cls.last_payment.previous_class ? ' (previous class: ' + escapeHtml(cls.last_payment.previous_class) + ')' : ''}</small>
                                      <small class="text-info d-block">Receipt: ${escapeHtml(cls.last_payment.receipt_number || '-')}</small>` :
                         '<span class="badge bg-danger">No Payment Yet</span>'}
                               </td>
