@@ -23,7 +23,7 @@
                 </div>
             </form>
 
-            <div id="np-warning" class="alert alert-danger d-flex align-items-center gap-2 mt-3 d-none" role="alert">
+            <div id="np-warning" class="alert alert-danger d-flex align-items-center gap-2 mt-3 d-none" role="alert" data-persist-alert="true">
                 <i class="bi bi-exclamation-triangle-fill fs-4"></i>
                 <div>
                     <div class="fw-bold" id="np-warning-title">Student not found</div>

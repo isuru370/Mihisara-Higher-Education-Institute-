@@ -10,6 +10,11 @@
     Several classes and several months can be paid together: one receipt per
     month (the same receipt as before, in a bigger font).
 --}}
+@php
+    // no photo: a plain outline (no image file needed)
+    $noPhoto = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23eef2ff'/><circle cx='50' cy='38' r='18' fill='%23a5b4fc'/><path d='M18 88c4-18 18-26 32-26s28 8 32 26z' fill='%23a5b4fc'/></svg>";
+@endphp
+
 @section('content')
     <div class="container-fluid py-4 np2">
 
@@ -18,12 +23,12 @@
             <div class="mt-2 text-muted">Loading the student...</div>
         </div>
 
-        <div id="np-load-error" class="alert alert-danger d-none"></div>
+        <div id="np-load-error" class="alert alert-danger d-none" data-persist-alert="true"></div>
 
         <div id="np-page" class="d-none">
             {{-- STUDENT --}}
             <div class="np-card np-student mb-4">
-                <img id="np-photo" src="{{ asset('images/default-student.png') }}" alt="Student" class="np-photo">
+                <img id="np-photo" src="{{ $noPhoto }}" alt="" class="np-photo">
                 <div class="flex-grow-1">
                     <div class="text-muted small">Student ID <strong id="np-custom-id" class="text-dark">-</strong></div>
                     <h3 class="fw-bold mb-2" id="np-full-name">-</h3>
@@ -111,7 +116,7 @@
                             <input type="text" id="np-note" class="form-control form-control-lg" maxlength="255">
                         </div>
                     </div>
-                    <div id="np-confirm-error" class="alert alert-danger mt-3 d-none"></div>
+                    <div id="np-confirm-error" class="alert alert-danger mt-3 d-none" data-persist-alert="true"></div>
                     <div class="small text-muted mt-2">One receipt is printed for each month.</div>
                 </div>
                 <div class="modal-footer">
@@ -187,7 +192,7 @@
             const readUrl = @json(route('admin.new-payment.read'));
             const bulkPayUrl = @json(route('admin.new-payment.bulk-pay'));
             const startUrl = @json(route('admin.new-payment.index'));
-            const defaultPhoto = @json(asset('images/default-student.png'));
+            const defaultPhoto = @json($noPhoto);
             const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
             const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
