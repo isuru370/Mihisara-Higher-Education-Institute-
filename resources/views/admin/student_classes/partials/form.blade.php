@@ -10,7 +10,8 @@
     $selectedOrganizerId = old('organizer_id', $paymentConfig->organizer_id ?? '');
 
     $selectedIsActive = old('is_active', $studentClass->is_active ?? true);
-    $selectedIsOngoing = old('is_ongoing', $studentClass->is_ongoing ?? false);
+    // a new class with fees is ongoing; change it with the list's ongoing button
+    $selectedIsOngoing = $studentClass->is_ongoing ?? true;
 
     $effectiveFrom = old(
         'effective_from',
