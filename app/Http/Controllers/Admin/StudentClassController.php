@@ -16,6 +16,8 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use App\Exports\StudentClassesExport;
 use App\Models\ClassCategoryFee;
+use App\Models\ClassCategory;
+use App\Services\ClassFeeBlockService;
 use Maatwebsite\Excel\Facades\Excel;
 use Barryvdh\DomPDF\Facade\Pdf;
 
@@ -85,6 +87,8 @@ class StudentClassController extends Controller
             'grades' => Grade::where('is_active', true)->orderBy('grade_name')->get(),
             'subjects' => Subject::where('is_active', true)->orderBy('subject_name')->get(),
             'organizers' => Organizer::where('is_active', true)->orderBy('name')->get(),
+            'categories' => $this->categories(),
+            'feeBlocks' => [],
             'studentClass' => null,
             'paymentConfig' => null,
         ]);
@@ -93,8 +97,9 @@ class StudentClassController extends Controller
     public function store(Request $request)
     {
         $validated = $this->validateClassRequest($request);
+        $fees = $request->validate(ClassFeeBlockService::rules(true), ClassFeeBlockService::messages())['fees'];
 
-        DB::transaction(function () use ($request, $validated) {
+        DB::transaction(function () use ($request, $validated, $fees) {
             $gradeId = $this->resolveGradeId($request);
             $subjectId = $this->resolveSubjectId($request);
 
@@ -121,6 +126,8 @@ class StudentClassController extends Controller
                 'is_active' => true,
                 'created_by' => Auth::id(),
             ]);
+
+            app(ClassFeeBlockService::class)->save($studentClass, $fees);
         });
 
         return redirect()
@@ -166,14 +173,17 @@ class StudentClassController extends Controller
             'grades' => Grade::where('is_active', true)->orderBy('grade_name')->get(),
             'subjects' => Subject::where('is_active', true)->orderBy('subject_name')->get(),
             'organizers' => Organizer::where('is_active', true)->orderBy('name')->get(),
+            'categories' => $this->categories(),
+            'feeBlocks' => app(ClassFeeBlockService::class)->blocksFor($studentClass),
         ]);
     }
 
     public function update(Request $request, StudentClass $studentClass)
     {
         $validated = $this->validateClassRequest($request);
+        $fees = $request->validate(ClassFeeBlockService::rules(false), ClassFeeBlockService::messages())['fees'] ?? [];
 
-        DB::transaction(function () use ($request, $validated, $studentClass) {
+        DB::transaction(function () use ($request, $validated, $studentClass, $fees) {
             $gradeId = $this->resolveGradeId($request);
             $subjectId = $this->resolveSubjectId($request);
 
@@ -204,6 +214,8 @@ class StudentClassController extends Controller
                     'updated_by' => Auth::id(),
                 ]
             );
+
+            app(ClassFeeBlockService::class)->save($studentClass, $fees);
         });
 
         return redirect()
@@ -287,6 +299,12 @@ class StudentClassController extends Controller
         ]);
 
         return back()->with('success', 'Ongoing status updated.');
+    }
+
+    /** Categories for the "Categories & fees" part of the class page. */
+    private function categories()
+    {
+        return ClassCategory::where('is_active', true)->orderBy('category_name')->get(['id', 'category_name']);
     }
 
     private function validateClassRequest(Request $request): array

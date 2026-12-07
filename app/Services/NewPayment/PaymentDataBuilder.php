@@ -5,6 +5,7 @@ namespace App\Services\NewPayment;
 use App\Models\Payment;
 use App\Models\Student;
 use App\Models\StudentClassEnrollment;
+use App\Support\PromotedEnrollments;
 use Carbon\Carbon;
 
 class PaymentDataBuilder
@@ -76,6 +77,9 @@ class PaymentDataBuilder
 
         $totalFee = $classFee;
 
+        // a promoted class's old place: only months before pay_before_month
+        $payBefore = PromotedEnrollments::payableBefore($enrollment);
+
         return [
             /*
             |--------------------------------------------------------------------------
@@ -91,7 +95,12 @@ class PaymentDataBuilder
             |--------------------------------------------------------------------------
             */
 
-            'class_name' => $studentClass?->class_name,
+            'class_name' => $payBefore
+                ? $studentClass?->class_name . ' (previous class: months before ' . $payBefore->format('M Y') . ')'
+                : $studentClass?->class_name,
+
+            'previous_class' => $payBefore !== null,
+            'pay_before_month' => $payBefore ? $payBefore->format('Y-m') : null,
 
             'subject' => $studentClass?->subject?->subject_name,
 
@@ -388,6 +397,12 @@ class PaymentDataBuilder
             ->orderByDesc('paid_at')
             ->first();
 
+        // promoted to this class and nothing paid here yet: the old class's
+        $previousClass = null;
+        if (!$payment && ($payment = PromotedEnrollments::previousLastPayment($enrollment))) {
+            $previousClass = $payment->previous_class_name;
+        }
+
         if (!$payment) {
             return null;
         }
@@ -404,8 +419,11 @@ class PaymentDataBuilder
                 : null,
 
             'payment_month_name' => $payment->payment_month
-                ? $payment->payment_month->format('F Y')
+                ? $payment->payment_month->format('F Y') . ($previousClass ? ' (previous class: ' . $previousClass . ')' : '')
                 : null,
+
+            // paid to the class the student was promoted from (null: this class)
+            'previous_class' => $previousClass,
 
             'paid_at' => $payment->paid_at
                 ? $payment->paid_at->format('Y-m-d H:i:s')

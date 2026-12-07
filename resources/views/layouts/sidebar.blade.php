@@ -59,7 +59,7 @@
             @if (hasPermission('new-payment.index'))
                 <div class="nav-item">
                     <button type="button"
-                        class="nav-link-custom {{ request()->routeIs('admin.new-payment.index') ? 'active' : '' }}"
+                        class="nav-link-custom {{ request()->routeIs('admin.new-payment.*') ? 'active' : '' }}"
                         data-route="admin.new-payment.index"
                         data-href="{{ route('admin.new-payment.index') }}">
                         <i class="bi bi-credit-card-fill"></i>
@@ -228,6 +228,18 @@
                         data-href="{{ route('admin.student-classes.index') }}">
                         <i class="bi bi-book-fill"></i>
                         <span>Classes</span>
+                    </button>
+                </div>
+            @endif
+
+            @if (hasPermission('class-promotions.index'))
+                <div class="nav-item">
+                    <button type="button"
+                        class="nav-link-custom {{ request()->routeIs('admin.class-promotions.*') ? 'active' : '' }}"
+                        data-route="admin.class-promotions.index"
+                        data-href="{{ route('admin.class-promotions.index') }}">
+                        <i class="bi bi-arrow-up-circle-fill"></i>
+                        <span>Promote Class</span>
                     </button>
                 </div>
             @endif
@@ -721,6 +733,40 @@
         const navButtons = document.querySelectorAll('#sidebar .nav-link-custom');
         const brandButton = document.getElementById('brandButton');
 
+        // Keep the menu where it was: a click opens a new page, which would
+        // show the menu from the top again
+        const menu = document.querySelector('#sidebar .sidebar-body');
+        const SCROLL_KEY = 'sidebar-scroll';
+
+        function saveScroll() {
+            try {
+                if (menu) sessionStorage.setItem(SCROLL_KEY, String(menu.scrollTop));
+            } catch (e) {}
+        }
+
+        if (menu) {
+            let saved = null;
+            try {
+                saved = sessionStorage.getItem(SCROLL_KEY);
+            } catch (e) {}
+
+            if (saved !== null) {
+                menu.scrollTop = parseInt(saved, 10) || 0;
+            }
+
+            // opened from elsewhere (a link, the address bar): show the open page's item
+            const active = menu.querySelector('.nav-link-custom.active');
+            if (active) {
+                const box = menu.getBoundingClientRect();
+                const item = active.getBoundingClientRect();
+                if (item.top < box.top || item.bottom > box.bottom) {
+                    menu.scrollTop += item.top - box.top - box.height / 3;
+                }
+            }
+
+            window.addEventListener('pagehide', saveScroll);
+        }
+
         // Function to handle navigation
         function navigateTo(url, routeName, buttonElement) {
             // Remove active class from all buttons
@@ -735,6 +781,7 @@
 
             // Actual navigation - redirect to the route URL
             if (url && url !== '#') {
+                saveScroll();
                 window.location.href = url;
             }
         }

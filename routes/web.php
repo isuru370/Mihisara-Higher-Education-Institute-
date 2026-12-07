@@ -345,6 +345,11 @@ Route::middleware([
                 Route::get('/', 'index')
                     ->name('index');
 
+                // step 2: one student's classes and months to pay
+                Route::get('/student/{code}', 'student')
+                    ->where('code', '[^/]+')
+                    ->name('student');
+
                 /*
         |--------------------------------------------------------------------------
         | Read Student
@@ -470,6 +475,13 @@ Route::middleware([
             'student-classes',
             StudentClassController::class
         );
+
+        // Promote Class (Admin): a class goes on as a new class from a start date
+        Route::get('class-promotions', [\App\Http\Controllers\Admin\ClassPromotionController::class, 'index'])->name('class-promotions.index');
+        Route::get('class-promotions/create', [\App\Http\Controllers\Admin\ClassPromotionController::class, 'create'])->name('class-promotions.create');
+        Route::post('class-promotions', [\App\Http\Controllers\Admin\ClassPromotionController::class, 'store'])->name('class-promotions.store');
+        Route::get('class-promotions/{promotion}', [\App\Http\Controllers\Admin\ClassPromotionController::class, 'show'])->whereNumber('promotion')->name('class-promotions.show');
+        Route::post('class-promotions/{promotion}/undo', [\App\Http\Controllers\Admin\ClassPromotionController::class, 'undo'])->whereNumber('promotion')->name('class-promotions.undo');
 
         Route::patch(
             'student-classes/{studentClass}/toggle-active',

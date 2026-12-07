@@ -214,12 +214,19 @@ class StudentAttendanceReadController extends Controller
     {
         $payment = $enrollment->payments->first();
 
+        // promoted to this class and nothing paid here yet: the old class's
+        $previousClass = null;
+        if (! $payment && ($payment = \App\Support\PromotedEnrollments::previousLastPayment($enrollment))) {
+            $previousClass = $payment->previous_class_name;
+        }
+
         if (! $payment) {
             return null;
         }
 
         return [
             'payment_id' => $payment->id,
+            'previous_class' => $previousClass,
             'amount' => $payment->amount,
             'discount_amount' => $payment->discount_amount,
             'payment_month' => $payment->payment_month?->format('Y-m'),
