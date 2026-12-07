@@ -111,7 +111,9 @@ class StudentClassController extends Controller
                 'subject_id' => $subjectId,
                 'grade_id' => $gradeId,
                 'is_active' => $request->boolean('is_active'),
-                'is_ongoing' => $request->boolean('is_ongoing'),
+                // categories & fees are always added here, so the class is
+                // ongoing (same as adding a fee on the Class Category Fees page)
+                'is_ongoing' => true,
             ]);
 
             ClassPaymentConfig::create([
@@ -187,6 +189,11 @@ class StudentClassController extends Controller
             $gradeId = $this->resolveGradeId($request);
             $subjectId = $this->resolveSubjectId($request);
 
+            // Ongoing is changed with the list's ongoing button (the form's
+            // box is read only). A class getting its first fees here becomes
+            // ongoing, like adding a fee on the Class Category Fees page.
+            $hadFees = DB::table('class_category_fees')->where('student_class_id', $studentClass->id)->exists();
+
             $studentClass->update([
                 'class_name' => $validated['class_name'],
                 'class_type' => $validated['class_type'],
@@ -195,7 +202,7 @@ class StudentClassController extends Controller
                 'subject_id' => $subjectId,
                 'grade_id' => $gradeId,
                 'is_active' => $request->boolean('is_active'),
-                'is_ongoing' => $request->boolean('is_ongoing'),
+                'is_ongoing' => $studentClass->is_ongoing || (!$hadFees && !empty($fees)),
             ]);
 
             ClassPaymentConfig::updateOrCreate(

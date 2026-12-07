@@ -350,6 +350,18 @@
 
                                         </form>
 
+                                        <form method="POST" action="{{ route('admin.student-classes.toggleOngoing', $class) }}">
+
+                                            @csrf
+                                            @method('PATCH')
+
+                                            <button class="action-btn {{ $class->is_ongoing ? 'ongoing-on-btn' : 'ongoing-off-btn' }}"
+                                                title="{{ $class->is_ongoing ? 'Ongoing - click to stop' : 'Stopped - click to set ongoing' }}">
+                                                <i class="bi {{ $class->is_ongoing ? 'bi-play-circle-fill' : 'bi-pause-circle' }}"></i>
+                                            </button>
+
+                                        </form>
+
                                         <form method="POST" action="{{ route('admin.student-classes.destroy', $class) }}">
 
                                             @csrf
@@ -681,6 +693,18 @@
 
             background: #ecfdf5;
             color: #10b981;
+        }
+
+        .ongoing-on-btn {
+
+            background: #eef2ff;
+            color: #4f46e5;
+        }
+
+        .ongoing-off-btn {
+
+            background: #f1f5f9;
+            color: #64748b;
         }
 
         .delete-btn {

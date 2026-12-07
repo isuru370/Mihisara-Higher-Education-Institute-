@@ -77,6 +77,33 @@ class ClassPageFeesTest extends TestCase
         $this->assertEquals(800, $options[1]->fee);
     }
 
+    public function test_a_new_class_with_fees_is_ongoing_and_the_list_toggles_it(): void
+    {
+        // the "Ongoing Class" box is not ticked: adding the fees makes it ongoing
+        $this->post('/admin/student-classes', $this->classData([
+            ['category_id' => $this->theory, 'default' => 0, 'options' => [['label' => 'Standard', 'fee' => 1000]]],
+        ]))->assertRedirect('/admin/student-classes')->assertSessionHasNoErrors();
+
+        $classId = DB::table('student_classes')->where('class_name', 'Maths 10')->value('id');
+        $this->assertEquals(1, DB::table('student_classes')->where('id', $classId)->value('is_ongoing'));
+
+        $this->get('/admin/student-classes')->assertOk()
+            ->assertSee(route('admin.student-classes.toggleOngoing', $classId), false);
+
+        $this->patch(route('admin.student-classes.toggleOngoing', $classId))->assertSessionHas('success');
+        $this->assertEquals(0, DB::table('student_classes')->where('id', $classId)->value('is_ongoing'));
+
+        $this->patch(route('admin.student-classes.toggleOngoing', $classId))->assertSessionHas('success');
+        $this->assertEquals(1, DB::table('student_classes')->where('id', $classId)->value('is_ongoing'));
+        // editing the class keeps it ongoing (the form's box is read only)
+        $feeId = DB::table('class_category_fees')->where('student_class_id', $classId)->value('id');
+        $optionId = DB::table('class_category_fee_options')->where('class_category_fee_id', $feeId)->value('id');
+        $this->put('/admin/student-classes/' . $classId, $this->classData([
+            ['id' => $feeId, 'category_id' => $this->theory, 'default' => 0, 'options' => [['id' => $optionId, 'label' => 'Standard', 'fee' => 1200]]],
+        ]))->assertSessionHasNoErrors();
+        $this->assertEquals(1, DB::table('student_classes')->where('id', $classId)->value('is_ongoing'));
+    }
+
     public function test_a_class_needs_a_category_with_a_fee(): void
     {
         $this->post('/admin/student-classes', $this->classData([]))->assertSessionHasErrors('fees');
