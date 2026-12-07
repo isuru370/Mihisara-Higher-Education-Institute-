@@ -266,6 +266,8 @@
             </div>
         </div>
 
+        @include('admin.student_classes.partials.fees')
+
         <div class="col-12">
             <div class="section-card p-4">
                 <h6 class="section-title">
