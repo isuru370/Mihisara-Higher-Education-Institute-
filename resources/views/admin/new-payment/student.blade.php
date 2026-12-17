@@ -87,7 +87,7 @@
 
     {{-- Confirm --}}
     <div class="modal fade" id="npConfirm" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
             <div class="modal-content">
                 <div class="modal-header">
                     <h5 class="modal-title fw-bold"><i class="bi bi-cash-coin text-success me-2"></i>Confirm payment</h5>
@@ -95,9 +95,9 @@
                 </div>
                 <div class="modal-body">
                     <div id="np-confirm-classes"></div>
-                    <div class="d-flex justify-content-end align-items-baseline gap-3 border-top pt-2 mb-3">
-                        <span class="text-muted fw-semibold">Total</span>
-                        <span class="fs-4 fw-bold">Rs. <span id="np-confirm-total">0.00</span></span>
+                    <div class="d-flex justify-content-end align-items-baseline gap-3 border-top pt-3 mb-3 np-total-row">
+                        <span class="text-muted fw-bold">TOTAL</span>
+                        <span class="fw-bold" style="font-size:2.2rem;color:#15803d">Rs. <span id="np-confirm-total">0.00</span></span>
                     </div>
                     <div class="row g-3">
                         <div class="col-md-5">
@@ -170,19 +170,38 @@
         .np-key { background: #e2e8f0; color: #0f172a; font-weight: 700; }
         .np-row-due .np-class-name { color: #b91c1c; }
         .np-pay-month { font-size: 1.1rem; font-weight: 700; min-width: 92px; }
-        .np-pc { border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
-        .np-pc-title { font-weight: 700; font-size: 1.05rem; }
-        .np-pc-label { font-size: .8rem; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: .02em; margin: 8px 0 4px; }
-        .np-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #cbd5e1; border-radius: 999px; padding: 4px 12px; margin: 0 6px 6px 0; cursor: pointer; user-select: none; background: #fff; }
-        .np-chip input { margin: 0; }
-        .np-chip.is-on { background: #eef2ff; border-color: #6366f1; color: #3730a3; font-weight: 600; }
-        .np-chip small { color: #64748b; font-weight: 400; }
-        .np-chip.is-zero small { color: #dc2626; }
-        .np-opt { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 6px 12px; margin: 0 6px 6px 0; cursor: pointer; }
-        .np-opt.is-on { border-color: #16a34a; background: #f0fdf4; font-weight: 600; }
-        .np-opt input { margin: 0; }
-        .np-pc-sub { text-align: right; font-weight: 700; margin-top: 6px; }
-        .np-pc-err { color: #dc2626; font-size: .85rem; margin-top: 4px; }
+        #npConfirm .modal-dialog { max-width: 1100px; }
+        #npConfirm .modal-title { font-size: 1.6rem; }
+        .np-pc { border: 2px solid #c7d2fe; border-radius: 16px; margin-bottom: 18px; overflow: hidden; background: #fff; }
+        .np-pc-head { background: linear-gradient(90deg, #4338ca, #2563eb); color: #fff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+        .np-pc-title { font-weight: 800; font-size: 1.6rem; }
+        .np-pc-cat { background: #fde047; color: #713f12; border-radius: 8px; padding: 3px 12px; font-size: 1.1rem; font-weight: 800; margin-left: 10px; vertical-align: middle; }
+        .np-pc-last { font-size: 1.15rem; font-weight: 600; opacity: .95; }
+        .np-pc-body { padding: 14px 20px 16px; }
+        .np-pc-label { font-size: 1.05rem; font-weight: 800; color: #334155; text-transform: uppercase; letter-spacing: .04em; margin: 12px 0 8px; }
+        .np-chip { display: inline-flex; align-items: center; gap: 10px; border: 2px solid #86efac; border-radius: 14px; padding: 10px 18px; margin: 0 10px 10px 0; cursor: pointer; user-select: none; background: #f0fdf4; font-size: 1.35rem; font-weight: 700; color: #14532d; }
+        .np-chip input { width: 1.6rem; height: 1.6rem; margin: 0; cursor: pointer; }
+        .np-chip small { font-size: 1rem; font-weight: 700; color: #15803d; background: #dcfce7; border-radius: 8px; padding: 2px 8px; }
+        .np-chip.is-zero { border-color: #fca5a5; background: #fef2f2; color: #7f1d1d; }
+        .np-chip.is-zero small { color: #b91c1c; background: #fee2e2; }
+        .np-chip.is-on { background: #1d4ed8; border-color: #1e3a8a; color: #fff; box-shadow: 0 4px 12px rgba(29, 78, 216, .35); }
+        .np-chip.is-on small { background: rgba(255, 255, 255, .25); color: #fff; }
+        .np-add { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+        .np-add .form-select { font-size: 1.2rem; font-weight: 700; padding: 8px 40px 8px 14px; border-width: 2px; width: auto; }
+        .np-add .btn { font-size: 1.15rem; font-weight: 700; padding: 8px 18px; border-width: 2px; }
+        .np-opt { display: inline-flex; align-items: center; gap: 10px; border: 2px solid #cbd5e1; border-radius: 14px; padding: 12px 20px; margin: 0 10px 10px 0; cursor: pointer; font-size: 1.3rem; font-weight: 700; background: #f8fafc; }
+        .np-opt input { width: 1.6rem; height: 1.6rem; margin: 0; cursor: pointer; }
+        .np-opt .np-opt-amt { color: #0f766e; font-weight: 800; }
+        .np-opt.is-on { border-color: #15803d; background: #16a34a; color: #fff; box-shadow: 0 4px 12px rgba(22, 163, 74, .35); }
+        .np-opt.is-on .np-opt-amt { color: #fff; }
+        .np-opt .badge { font-size: .85rem; }
+        .np-pc-sub { text-align: right; font-weight: 800; font-size: 1.5rem; margin-top: 10px; color: #1e293b; background: #eff6ff; border-radius: 12px; padding: 10px 16px; }
+        .np-pc-note { font-size: 1.05rem; font-weight: 600; color: #b45309; margin-top: 4px; }
+        .np-pc-err { color: #dc2626; font-size: 1.1rem; font-weight: 700; margin-top: 6px; }
+        #np-confirm-total { font-size: 2.2rem; color: #15803d; }
+        #npConfirm .np-total-row { font-size: 1.4rem; }
+        #npConfirm .form-label { font-size: 1.15rem; }
+        #npConfirm .modal-footer .btn { font-size: 1.35rem; padding: 12px 32px; }
         .np-pay-month.is-due { color: #b91c1c; }
         .np-att { font-size: .85rem; color: #475569; margin-top: .15rem; }
         .np-att.is-zero { color: #b91c1c; font-weight: 700; }
@@ -566,12 +585,12 @@
                     const options = item.fee_options || [];
                     const optionsHtml = options.length
                         ? (item.has_custom_fee && entry.optionId === null
-                            ? '<label class="np-opt is-on"><input type="radio" class="form-check-input" name="np-opt-' + index + '" data-pc="' + index + '" data-opt="" checked>Current fee <span class="text-muted">Rs. ' + R.formatMoney(R.resolveClassFee(item)) + '</span></label>'
+                            ? '<label class="np-opt is-on"><input type="radio" class="form-check-input" name="np-opt-' + index + '" data-pc="' + index + '" data-opt="" checked>Current fee <span class="np-opt-amt">Rs. ' + R.formatMoney(R.resolveClassFee(item)) + '</span></label>'
                             : '')
                           + options.map(function (o) {
                             const on = entry.optionId === o.id;
                             return '<label class="np-opt' + (on ? ' is-on' : '') + '"><input type="radio" class="form-check-input" name="np-opt-' + index + '" data-pc="' + index + '" data-opt="' + o.id + '"' + (on ? ' checked' : '') + '>'
-                                + R.escapeHtml(o.label) + ' <span class="text-muted">Rs. ' + R.formatMoney(o.amount) + '</span>'
+                                + R.escapeHtml(o.label) + ' <span class="np-opt-amt">Rs. ' + R.formatMoney(o.amount) + '</span>'
                                 + (o.is_current ? ' <span class="badge bg-success-subtle text-success-emphasis">current</span>' : '') + '</label>';
                           }).join('')
                         : '<span class="text-muted small">Rs. ' + R.formatMoney(fee) + ' (no fee options for this class)</span>';
@@ -579,19 +598,20 @@
                     const changed = options.length && entry.optionId !== currentOptionId(item) && entry.optionId !== null;
 
                     return '<div class="np-pc">'
-                        + '<div class="d-flex justify-content-between flex-wrap gap-2"><div class="np-pc-title">' + R.escapeHtml(item.class_name || '-')
-                        + (item.category_name ? ' <span class="badge bg-primary-subtle text-primary-emphasis">' + R.escapeHtml(item.category_name) + '</span>' : '') + '</div>'
-                        + '<small class="text-muted">Last paid: ' + R.escapeHtml(label(lastPaid(item))) + '</small></div>'
+                        + '<div class="np-pc-head"><div class="np-pc-title">' + R.escapeHtml(item.class_name || '-')
+                        + (item.category_name ? '<span class="np-pc-cat">' + R.escapeHtml(item.category_name) + '</span>' : '') + '</div>'
+                        + '<div class="np-pc-last">Last paid: ' + R.escapeHtml(label(lastPaid(item))) + '</div></div>'
+                        + '<div class="np-pc-body">'
                         + '<div class="np-pc-label">Months</div><div>' + chips + '</div>'
-                        + '<div class="d-flex align-items-center gap-2 flex-wrap">'
-                        + '<select class="form-select form-select-sm w-auto" data-pc-year="' + index + '">' + years.map(function (v) { return '<option' + (v === y ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select>'
-                        + '<select class="form-select form-select-sm w-auto" data-pc-month="' + index + '">' + MONTHS.map(function (n, i) { return '<option value="' + (i + 1) + '"' + (i === now.getMonth() ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select>'
-                        + '<button type="button" class="btn btn-sm btn-outline-primary" data-pc-add="' + index + '"><i class="bi bi-plus-lg"></i> Add month</button></div>'
+                        + '<div class="np-add">'
+                        + '<select class="form-select" data-pc-year="' + index + '">' + years.map(function (v) { return '<option' + (v === y ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select>'
+                        + '<select class="form-select" data-pc-month="' + index + '">' + MONTHS.map(function (n, i) { return '<option value="' + (i + 1) + '"' + (i === now.getMonth() ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select>'
+                        + '<button type="button" class="btn btn-outline-primary" data-pc-add="' + index + '"><i class="bi bi-plus-lg"></i> Add month</button></div>'
                         + (entry.error ? '<div class="np-pc-err">' + R.escapeHtml(entry.error) + '</div>' : '')
                         + '<div class="np-pc-label">Fee option</div><div>' + optionsHtml + '</div>'
-                        + (changed ? '<div class="small text-warning-emphasis"><i class="bi bi-info-circle me-1"></i>The new fee option stays for this class from now on.</div>' : '')
+                        + (changed ? '<div class="np-pc-note"><i class="bi bi-info-circle me-1"></i>The new fee option stays for this class from now on.</div>' : '')
                         + '<div class="np-pc-sub">' + entry.months.size + ' month' + (entry.months.size === 1 ? '' : 's') + ' × Rs. ' + R.formatMoney(fee) + ' = Rs. ' + R.formatMoney(sub) + '</div>'
-                        + '</div>';
+                        + '</div></div>';
                 }).join('');
 
                 document.getElementById('np-confirm-total').textContent = R.formatMoney(total);
