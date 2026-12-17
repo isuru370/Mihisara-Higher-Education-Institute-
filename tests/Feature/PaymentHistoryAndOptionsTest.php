@@ -181,4 +181,17 @@ class PaymentHistoryAndOptionsTest extends TestCase
 
         $this->actingAs($teacher)->get('/admin/payment-history')->assertForbidden();
     }
+
+    public function test_an_already_paid_month_is_refused_with_its_receipt(): void
+    {
+        $class = $this->actingAs($this->cashier)->postJson('/admin/new-payment/read', ['code' => 'SA10001'])->json('data.classes.0');
+        $this->assertSame('OLD-2', $class['paid_receipts']['2026-10']['receipt']);
+
+        $response = $this->pay('2026-10-01')->assertStatus(409);
+        $this->assertStringContainsString('Oct 2026 is already paid', $response->json('message'));
+        $this->assertStringContainsString('OLD-2', $response->json('message'));
+
+        // nothing else was paid in its place
+        $this->assertSame(2, DB::table('payments')->where('student_class_enrollment_id', $this->enrollment)->count());
+    }
 }
