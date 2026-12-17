@@ -286,12 +286,16 @@ class PaymentMarker
                 $paymentMonth
             )
             ->where('status', 'completed')
-            ->exists();
+            ->first(['receipt_number', 'paid_at']);
 
         if ($alreadyPaid) {
-            throw new \RuntimeException(
-                'Payment already completed for this class and month.'
-            );
+            throw new \RuntimeException(sprintf(
+                '%s is already paid for %s (receipt %s, paid on %s). It is not paid again.',
+                $paymentMonth->format('M Y'),
+                optional($enrollment->studentClass)->class_name ?: 'this class',
+                $alreadyPaid->receipt_number ?: '-',
+                optional($alreadyPaid->paid_at)->format('Y-m-d') ?: '-'
+            ));
         }
 
         /*

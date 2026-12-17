@@ -197,7 +197,7 @@
         .np-opt .badge { font-size: .85rem; }
         .np-pc-sub { text-align: right; font-weight: 800; font-size: 1.5rem; margin-top: 10px; color: #1e293b; background: #eff6ff; border-radius: 12px; padding: 10px 16px; }
         .np-pc-note { font-size: 1.05rem; font-weight: 600; color: #b45309; margin-top: 4px; }
-        .np-pc-err { color: #dc2626; font-size: 1.1rem; font-weight: 700; margin-top: 6px; }
+        .np-pc-err { color: #7f1d1d; background: #fee2e2; border: 2px solid #dc2626; border-radius: 12px; font-size: 1.2rem; font-weight: 700; margin-top: 10px; padding: 10px 14px; }
         #np-confirm-total { font-size: 2.2rem; color: #15803d; }
         #npConfirm .np-total-row { font-size: 1.4rem; }
         #npConfirm .form-label { font-size: 1.15rem; }
@@ -637,24 +637,53 @@
                 }
             });
 
-            document.getElementById('np-confirm-classes').addEventListener('click', function (e) {
-                const add = e.target.closest('[data-pc-add]');
-                if (!add) return;
-                const index = Number(add.dataset.pcAdd);
-                const entry = plan[index];
-                const year = document.querySelector('[data-pc-year="' + index + '"]').value;
-                const month = ym(Number(year), Number(document.querySelector('[data-pc-month="' + index + '"]').value));
-                const item = entry.item;
-
+            /** Why a month cannot be paid in this class (null: it can). */
+            function cannotPay(item, month) {
                 if ((item.paid_months || []).includes(month)) {
-                    entry.error = label(month) + ' is already paid for this class.';
-                } else if (item.pay_before_month && month >= item.pay_before_month) {
-                    entry.error = 'This is the previous class: only months before ' + label(item.pay_before_month) + ' can be paid here.';
+                    const r = (item.paid_receipts || {})[month] || {};
+                    return '\u26A0 ' + label(month) + ' is already paid for this class'
+                        + (r.receipt ? ' (receipt ' + r.receipt + (r.date ? ', paid on ' + r.date : '') + ')' : '')
+                        + '. It is not paid again.';
+                }
+                if (item.pay_before_month && month >= item.pay_before_month) {
+                    return 'This is the previous class: only months before ' + label(item.pay_before_month) + ' can be paid here.';
+                }
+                return null;
+            }
+
+            function pickedMonth(index) {
+                const year = document.querySelector('[data-pc-year="' + index + '"]').value;
+                return ym(Number(year), Number(document.querySelector('[data-pc-month="' + index + '"]').value));
+            }
+
+            /*
+             * Year / month boxes: the chosen month becomes the month to pay
+             * (in place of the ticked ones); "Add month" adds it to them. A
+             * month already paid is never swapped for another month: the
+             * cashier gets a warning and nothing changes.
+             */
+            function useMonth(index, replace) {
+                const entry = plan[index];
+                const month = pickedMonth(index);
+                const why = cannotPay(entry.item, month);
+                if (why) {
+                    entry.error = why;
                 } else {
+                    if (replace) entry.months = new Set();
                     entry.months.add(month);
                     entry.error = '';
                 }
                 renderConfirm();
+            }
+
+            document.getElementById('np-confirm-classes').addEventListener('click', function (e) {
+                const add = e.target.closest('[data-pc-add]');
+                if (add) useMonth(Number(add.dataset.pcAdd), false);
+            });
+
+            document.getElementById('np-confirm-classes').addEventListener('change', function (e) {
+                const box = e.target.closest('[data-pc-year], [data-pc-month]');
+                if (box) useMonth(Number(box.dataset.pcYear ?? box.dataset.pcMonth), true);
             });
 
             function alertBox(message) {

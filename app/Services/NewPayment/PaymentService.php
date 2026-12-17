@@ -78,15 +78,30 @@ class PaymentService
                 ->map(fn ($row) => substr((string) $row->payment_month, 0, 7))
                 ->unique()->sort()->values()->all());
 
+        // month -> {receipt, date}: the popup tells which receipt paid a month
+        $receipts = DB::table('payments')
+            ->whereIn('student_class_enrollment_id', $ids)
+            ->where('status', 'completed')
+            ->whereNull('deleted_at')
+            ->get(['student_class_enrollment_id', 'payment_month', 'receipt_number', 'paid_at'])
+            ->groupBy('student_class_enrollment_id')
+            ->map(fn ($rows) => $rows->mapWithKeys(fn ($row) => [
+                substr((string) $row->payment_month, 0, 7) => [
+                    'receipt' => $row->receipt_number,
+                    'date' => substr((string) $row->paid_at, 0, 10),
+                ],
+            ])->all());
+
         $joined = DB::table('student_class_enrollments')
             ->whereIn('id', $ids)
             ->pluck('enrolled_at', 'id');
 
         $attendance = $this->attendanceByMonth($ids);
 
-        return array_map(function (array $class) use ($paid, $joined, $attendance) {
+        return array_map(function (array $class) use ($paid, $joined, $attendance, $receipts) {
             $id = $class['enrollment_id'] ?? null;
             $class['paid_months'] = $paid[$id] ?? [];
+            $class['paid_receipts'] = (object) ($receipts[$id] ?? []);
             $class['enrolled_month'] = !empty($joined[$id]) ? substr((string) $joined[$id], 0, 7) : null;
             $class['attendance_months'] = (object) ($attendance[$id] ?? []);
 
