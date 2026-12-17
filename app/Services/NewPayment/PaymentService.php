@@ -3,8 +3,10 @@
 namespace App\Services\NewPayment;
 
 use App\Models\Payment;
+use App\Models\StudentClassEnrollment;
 use App\Services\Notification\PaymentNotificationService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class PaymentService
 {
@@ -201,6 +203,9 @@ class PaymentService
                     'Student class enrollment not found.'
                 );
             }
+
+            // fee option picked in the payment popup: kept for the class
+            $this->applyFeeOption($enrollment, $data['fee_option_id'] ?? null);
 
             /*
             |--------------------------------------------------------------------------
@@ -475,6 +480,9 @@ class PaymentService
                         );
                     }
 
+                    // fee option picked in the payment popup: kept for the class
+                    $this->applyFeeOption($enrollment, $data['fee_option_id'] ?? null);
+
                     /*
                     |--------------------------------------------------------------------------
                     | Create Payment
@@ -643,5 +651,51 @@ class PaymentService
 
         $this->notificationService
             ->sendSuccess($payment);
+    }
+
+    /**
+     * The fee option the cashier picked in the payment popup becomes the
+     * student's option for this class (from now on), when it is another one.
+     * Runs inside the payment's transaction: no payment, no change.
+     */
+    private function applyFeeOption(StudentClassEnrollment $enrollment, $optionId): void
+    {
+        if ($optionId === null || $optionId === '') {
+            return;
+        }
+
+        $optionId = (int) $optionId;
+
+        if ($optionId === (int) $enrollment->class_category_fee_option_id && is_null($enrollment->custom_fee)) {
+            return;
+        }
+
+        $option = DB::table('class_category_fee_options')
+            ->where('id', $optionId)
+            ->where('class_category_fee_id', $enrollment->class_category_fee_id)
+            ->whereNull('deleted_at')
+            ->where('is_active', true)
+            ->first(['id', 'label']);
+
+        if (!$option) {
+            throw new \InvalidArgumentException('This fee option is not one of this class\'s fee options.');
+        }
+
+        $from = optional($enrollment->classCategoryFeeOption)->label;
+
+        $enrollment->forceFill([
+            'class_category_fee_option_id' => $option->id,
+            'custom_fee' => null,
+        ])->save();
+
+        $enrollment->unsetRelation('classCategoryFeeOption');
+        $enrollment->load('classCategoryFeeOption');
+
+        Log::info('Fee option changed at payment.', [
+            'enrollment_id' => $enrollment->id,
+            'from' => $from,
+            'to' => $option->label,
+            'user_id' => auth()->id(),
+        ]);
     }
 }

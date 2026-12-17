@@ -185,6 +185,12 @@ class PaymentDataBuilder
             |--------------------------------------------------------------------------
             */
 
+            // every active option of the class category: the popup lets the
+            // cashier pick one (amount = the student's fee with that option)
+            'fee_options' => $this->feeOptions($enrollment),
+
+            'has_custom_fee' => !is_null($enrollment->custom_fee),
+
             'attendance' => $this->attendance($enrollment),
 
             /*
@@ -431,5 +437,37 @@ class PaymentDataBuilder
 
             'payment_method' => $payment->payment_method,
         ];
+    }
+
+    /**
+     * The class category's active fee options, each with what the student
+     * would pay with it (his discount % applied) and whether it is his.
+     */
+    private function feeOptions(StudentClassEnrollment $enrollment): array
+    {
+        if (!$enrollment->class_category_fee_id || $enrollment->is_free_card) {
+            return [];
+        }
+
+        $discount = (float) ($enrollment->discount_percentage ?: 0);
+
+        return \Illuminate\Support\Facades\DB::table('class_category_fee_options')
+            ->where('class_category_fee_id', $enrollment->class_category_fee_id)
+            ->whereNull('deleted_at')
+            ->where('is_active', true)
+            ->orderByDesc('is_default')
+            ->orderBy('id')
+            ->get(['id', 'label', 'fee', 'is_default'])
+            ->map(fn ($option) => [
+                'id' => (int) $option->id,
+                'label' => $option->label,
+                'fee' => (float) $option->fee,
+                'amount' => round((float) $option->fee - ((float) $option->fee * $discount / 100), 2),
+                'is_default' => (bool) $option->is_default,
+                'is_current' => (int) $option->id === (int) $enrollment->class_category_fee_option_id
+                    && is_null($enrollment->custom_fee),
+            ])
+            ->values()
+            ->all();
     }
 }

@@ -138,6 +138,13 @@ class PaymentController extends Controller
                 'nullable',
                 'string',
             ],
+
+            // the fee option picked in the popup (kept for the class)
+            'fee_option_id' => [
+                'nullable',
+                'integer',
+                'min:1',
+            ],
         ]);
 
         try {
@@ -244,6 +251,13 @@ class PaymentController extends Controller
             'payments.*.note' => [
                 'nullable',
                 'string',
+            ],
+
+            // the fee option picked in the popup (kept for the class)
+            'payments.*.fee_option_id' => [
+                'nullable',
+                'integer',
+                'min:1',
             ],
         ]);
 

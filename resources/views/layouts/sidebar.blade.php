@@ -68,6 +68,18 @@
                 </div>
             @endif
 
+            @if (hasPermission('new-payment.index'))
+                <div class="nav-item">
+                    <button type="button"
+                        class="nav-link-custom {{ request()->routeIs('admin.payment-history.*') ? 'active' : '' }}"
+                        data-route="admin.payment-history.index"
+                        data-href="{{ route('admin.payment-history.index') }}">
+                        <i class="bi bi-clock-history"></i>
+                        <span>Payment History</span>
+                    </button>
+                </div>
+            @endif
+
         </div>
 
         <!-- NOTIFICATION SECTION -->
