@@ -694,6 +694,15 @@ Route::middleware([
             return view('admin.payment.today-receipt');
         })->name('payments.today-receipt');
 
+        // Payment History: all payments; view, reprint; delete (admins: see controller)
+        Route::controller(\App\Http\Controllers\Admin\Payment\PaymentHistoryController::class)
+            ->group(function () {
+                Route::get('/payment-history', 'index')->name('payment-history.index');
+                Route::get('/payment-history/{payment}', 'show')->name('payment-history.show');
+                Route::get('/payment-history/{payment}/receipt', 'receipt')->name('payment-history.receipt');
+                Route::delete('/payment-history/{payment}', 'destroy')->name('payment-history.destroy');
+            });
+
 
 
         Route::resource(

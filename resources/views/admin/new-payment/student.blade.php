@@ -94,11 +94,11 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <table class="table align-middle mb-3">
-                        <thead><tr><th>Class</th><th>Month</th><th class="text-end">Fee</th></tr></thead>
-                        <tbody id="np-confirm-rows"></tbody>
-                        <tfoot><tr><th colspan="2" class="text-end">Total</th><th class="text-end fs-5">Rs. <span id="np-confirm-total">0.00</span></th></tr></tfoot>
-                    </table>
+                    <div id="np-confirm-classes"></div>
+                    <div class="d-flex justify-content-end align-items-baseline gap-3 border-top pt-2 mb-3">
+                        <span class="text-muted fw-semibold">Total</span>
+                        <span class="fs-4 fw-bold">Rs. <span id="np-confirm-total">0.00</span></span>
+                    </div>
                     <div class="row g-3">
                         <div class="col-md-5">
                             <label class="form-label fw-semibold">Payment method</label>
@@ -117,7 +117,7 @@
                         </div>
                     </div>
                     <div id="np-confirm-error" class="alert alert-danger mt-3 d-none" data-persist-alert="true"></div>
-                    <div class="small text-muted mt-2">One receipt is printed for each month.</div>
+                    <div class="small text-muted mt-2">One receipt is printed for each month. A changed fee option stays for the class from now on.</div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary btn-lg" data-bs-dismiss="modal">Cancel</button>
@@ -170,6 +170,19 @@
         .np-key { background: #e2e8f0; color: #0f172a; font-weight: 700; }
         .np-row-due .np-class-name { color: #b91c1c; }
         .np-pay-month { font-size: 1.1rem; font-weight: 700; min-width: 92px; }
+        .np-pc { border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+        .np-pc-title { font-weight: 700; font-size: 1.05rem; }
+        .np-pc-label { font-size: .8rem; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: .02em; margin: 8px 0 4px; }
+        .np-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #cbd5e1; border-radius: 999px; padding: 4px 12px; margin: 0 6px 6px 0; cursor: pointer; user-select: none; background: #fff; }
+        .np-chip input { margin: 0; }
+        .np-chip.is-on { background: #eef2ff; border-color: #6366f1; color: #3730a3; font-weight: 600; }
+        .np-chip small { color: #64748b; font-weight: 400; }
+        .np-chip.is-zero small { color: #dc2626; }
+        .np-opt { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 6px 12px; margin: 0 6px 6px 0; cursor: pointer; }
+        .np-opt.is-on { border-color: #16a34a; background: #f0fdf4; font-weight: 600; }
+        .np-opt input { margin: 0; }
+        .np-pc-sub { text-align: right; font-weight: 700; margin-top: 6px; }
+        .np-pc-err { color: #dc2626; font-size: .85rem; margin-top: 4px; }
         .np-pay-month.is-due { color: #b91c1c; }
         .np-att { font-size: .85rem; color: #475569; margin-top: .15rem; }
         .np-att.is-zero { color: #b91c1c; font-weight: 700; }
@@ -207,7 +220,6 @@
             let skipTo = {};       // enrollment_id -> month chosen instead of the next one (months not attended skipped)
             let alsoNext = {};     // enrollment_id -> true: pay the next payment month too
             let ticked = {};       // enrollment_id -> true (rows ticked for "Pay selected")
-            let toPay = [];        // [{item, month}]
             let lastReceipts = [];
             let paying = false;
 
@@ -481,28 +493,142 @@
 
             /* ---------------- pay ---------------- */
 
+            /*
+             * Payment popup (F8 / PAY): per class, its months to pay (ticked:
+             * the PAY month(s); other months still to pay can be ticked; any
+             * month can be added with year + month) and its fee options (one;
+             * a changed option stays for the class).
+             */
+            let plan = [];   // [{item, months: Set('2026-10'), optionId, error}]
+
+            function optionAmount(entry) {
+                const opt = (entry.item.fee_options || []).find(function (o) { return o.id === entry.optionId; });
+                return opt ? Number(opt.amount) : R.resolveClassFee(entry.item);
+            }
+
+            function currentOptionId(item) {
+                const cur = (item.fee_options || []).find(function (o) { return o.is_current; });
+                return cur ? cur.id : null;
+            }
+
+            /** Months still to pay: from the first unpaid one (joined month at the earliest) to this month. */
+            function dueMonths(item) {
+                const paid = new Set(item.paid_months || []);
+                let start = item.enrolled_month || thisMonth;
+                const last = lastPaid(item);
+                if (last && addMonths(last, 1) > start) start = addMonths(last, 1);
+                if (start < addMonths(thisMonth, -12)) start = addMonths(thisMonth, -12);
+                const list = [];
+                for (let m = start; m <= thisMonth; m = addMonths(m, 1)) {
+                    if (item.pay_before_month && m >= item.pay_before_month) break;
+                    if (!paid.has(m)) list.push(m);
+                }
+                return list;
+            }
+
             function openConfirm(items) {
-                toPay = [];
-                items.forEach(function (item) {
-                    monthsToPay(item).forEach(function (m) { toPay.push({ item: item, month: m }); });
+                plan = items.filter(function (item) { return payable(item); }).map(function (item) {
+                    return { item: item, months: new Set(monthsToPay(item)), optionId: currentOptionId(item), error: '' };
                 });
 
-                if (!toPay.length) {
+                if (!plan.length) {
                     alertBox('Tick the month(s) to pay first.');
                     return;
                 }
 
-                toPay.sort(function (a, b) { return a.month.localeCompare(b.month); });
-                let total = 0;
-                document.getElementById('np-confirm-rows').innerHTML = toPay.map(function (p) {
-                    const fee = R.resolveClassFee(p.item);
-                    total += fee;
-                    return '<tr><td class="fw-semibold">' + R.escapeHtml(p.item.class_name || '-') + '</td><td>' + label(p.month) + '</td><td class="text-end">Rs. ' + R.formatMoney(fee) + '</td></tr>';
-                }).join('');
-                document.getElementById('np-confirm-total').textContent = R.formatMoney(total);
+                renderConfirm();
                 document.getElementById('np-confirm-error').classList.add('d-none');
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('npConfirm')).show();
             }
+
+            function renderConfirm() {
+                const years = [];
+                const y = now.getFullYear();
+                for (let i = y - 2; i <= y + 1; i++) years.push(i);
+                let total = 0;
+
+                document.getElementById('np-confirm-classes').innerHTML = plan.map(function (entry, index) {
+                    const item = entry.item;
+                    const fee = optionAmount(entry);
+                    const months = Array.from(new Set(dueMonths(item).concat(Array.from(entry.months)))).sort();
+                    const sub = fee * entry.months.size;
+                    total += sub;
+
+                    const chips = months.length ? months.map(function (m) {
+                        const on = entry.months.has(m);
+                        const a = attendance(item, m);
+                        const zero = a.attended === 0 && m <= thisMonth;
+                        return '<label class="np-chip' + (on ? ' is-on' : '') + (zero ? ' is-zero' : '') + '">'
+                            + '<input type="checkbox" class="form-check-input" data-pc="' + index + '" data-month="' + m + '"' + (on ? ' checked' : '') + '>'
+                            + label(m) + ' <small>' + (a.days || a.attended ? a.attended + '/' + a.days : 'no days') + '</small></label>';
+                    }).join('') : '<span class="text-muted small">No months to pay - add one below.</span>';
+
+                    const options = item.fee_options || [];
+                    const optionsHtml = options.length
+                        ? (item.has_custom_fee && entry.optionId === null
+                            ? '<label class="np-opt is-on"><input type="radio" class="form-check-input" name="np-opt-' + index + '" data-pc="' + index + '" data-opt="" checked>Current fee <span class="text-muted">Rs. ' + R.formatMoney(R.resolveClassFee(item)) + '</span></label>'
+                            : '')
+                          + options.map(function (o) {
+                            const on = entry.optionId === o.id;
+                            return '<label class="np-opt' + (on ? ' is-on' : '') + '"><input type="radio" class="form-check-input" name="np-opt-' + index + '" data-pc="' + index + '" data-opt="' + o.id + '"' + (on ? ' checked' : '') + '>'
+                                + R.escapeHtml(o.label) + ' <span class="text-muted">Rs. ' + R.formatMoney(o.amount) + '</span>'
+                                + (o.is_current ? ' <span class="badge bg-success-subtle text-success-emphasis">current</span>' : '') + '</label>';
+                          }).join('')
+                        : '<span class="text-muted small">Rs. ' + R.formatMoney(fee) + ' (no fee options for this class)</span>';
+
+                    const changed = options.length && entry.optionId !== currentOptionId(item) && entry.optionId !== null;
+
+                    return '<div class="np-pc">'
+                        + '<div class="d-flex justify-content-between flex-wrap gap-2"><div class="np-pc-title">' + R.escapeHtml(item.class_name || '-')
+                        + (item.category_name ? ' <span class="badge bg-primary-subtle text-primary-emphasis">' + R.escapeHtml(item.category_name) + '</span>' : '') + '</div>'
+                        + '<small class="text-muted">Last paid: ' + R.escapeHtml(label(lastPaid(item))) + '</small></div>'
+                        + '<div class="np-pc-label">Months</div><div>' + chips + '</div>'
+                        + '<div class="d-flex align-items-center gap-2 flex-wrap">'
+                        + '<select class="form-select form-select-sm w-auto" data-pc-year="' + index + '">' + years.map(function (v) { return '<option' + (v === y ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select>'
+                        + '<select class="form-select form-select-sm w-auto" data-pc-month="' + index + '">' + MONTHS.map(function (n, i) { return '<option value="' + (i + 1) + '"' + (i === now.getMonth() ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select>'
+                        + '<button type="button" class="btn btn-sm btn-outline-primary" data-pc-add="' + index + '"><i class="bi bi-plus-lg"></i> Add month</button></div>'
+                        + (entry.error ? '<div class="np-pc-err">' + R.escapeHtml(entry.error) + '</div>' : '')
+                        + '<div class="np-pc-label">Fee option</div><div>' + optionsHtml + '</div>'
+                        + (changed ? '<div class="small text-warning-emphasis"><i class="bi bi-info-circle me-1"></i>The new fee option stays for this class from now on.</div>' : '')
+                        + '<div class="np-pc-sub">' + entry.months.size + ' month' + (entry.months.size === 1 ? '' : 's') + ' × Rs. ' + R.formatMoney(fee) + ' = Rs. ' + R.formatMoney(sub) + '</div>'
+                        + '</div>';
+                }).join('');
+
+                document.getElementById('np-confirm-total').textContent = R.formatMoney(total);
+            }
+
+            document.getElementById('np-confirm-classes').addEventListener('change', function (e) {
+                const el = e.target;
+                if (el.dataset.month) {
+                    const entry = plan[Number(el.dataset.pc)];
+                    if (el.checked) entry.months.add(el.dataset.month); else entry.months.delete(el.dataset.month);
+                    entry.error = '';
+                    renderConfirm();
+                } else if (el.dataset.opt !== undefined) {
+                    plan[Number(el.dataset.pc)].optionId = el.dataset.opt === '' ? null : Number(el.dataset.opt);
+                    renderConfirm();
+                }
+            });
+
+            document.getElementById('np-confirm-classes').addEventListener('click', function (e) {
+                const add = e.target.closest('[data-pc-add]');
+                if (!add) return;
+                const index = Number(add.dataset.pcAdd);
+                const entry = plan[index];
+                const year = document.querySelector('[data-pc-year="' + index + '"]').value;
+                const month = ym(Number(year), Number(document.querySelector('[data-pc-month="' + index + '"]').value));
+                const item = entry.item;
+
+                if ((item.paid_months || []).includes(month)) {
+                    entry.error = label(month) + ' is already paid for this class.';
+                } else if (item.pay_before_month && month >= item.pay_before_month) {
+                    entry.error = 'This is the previous class: only months before ' + label(item.pay_before_month) + ' can be paid here.';
+                } else {
+                    entry.months.add(month);
+                    entry.error = '';
+                }
+                renderConfirm();
+            });
 
             function alertBox(message) {
                 const box = document.getElementById('np-load-error');
@@ -526,7 +652,7 @@
             }
 
             async function confirmPay() {
-                if (paying || !toPay.length) return;
+                if (paying || !plan.some(function (entry) { return entry.months.size; })) return;
                 paying = true;
 
                 const button = document.getElementById('np-confirm-btn');
@@ -541,23 +667,28 @@
 
                 // one save (and one receipt) per month
                 const byMonth = {};
-                toPay.forEach(function (p) { (byMonth[p.month] = byMonth[p.month] || []).push(p.item); });
-
+                plan.forEach(function (entry) {
+                    entry.months.forEach(function (m) { (byMonth[m] = byMonth[m] || []).push(entry); });
+                });
                 const receipts = [];
                 const saved = [];
                 try {
                     for (const month of Object.keys(byMonth).sort()) {
                         const result = await postJson(bulkPayUrl, {
-                            payments: byMonth[month].map(function (item) {
-                                return {
+                            payments: byMonth[month].map(function (entry) {
+                                const payment = {
                                     code: student.custom_id || code,
-                                    enrollment_id: item.enrollment_id,
-                                    amount: R.resolveClassFee(item),
+                                    enrollment_id: entry.item.enrollment_id,
+                                    amount: optionAmount(entry),
                                     payment_month: month + '-01',
                                     mark_method: markMethod,
                                     payment_method: method,
                                     note: note,
                                 };
+                                if (entry.optionId !== null && entry.optionId !== currentOptionId(entry.item)) {
+                                    payment.fee_option_id = entry.optionId;
+                                }
+                                return payment;
                             }),
                         });
                         saved.push(label(month));
