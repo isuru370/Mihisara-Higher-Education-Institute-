@@ -739,7 +739,7 @@
                 document.getElementById('np-receipts').innerHTML = receipts.map(R.build).join('');
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('npReceipt')).show();
                 setTimeout(function () {
-                    if (!R.print(receipts)) alertBox('Allow pop-ups to print the receipt automatically.');
+                    R.print(receipts);
                 }, 350);
             }
 

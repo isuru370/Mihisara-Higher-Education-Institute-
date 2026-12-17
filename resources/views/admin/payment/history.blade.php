@@ -285,7 +285,7 @@
                 if (button) { button.disabled = true; button.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
                 try {
                     const receipt = (await getJson(receiptUrl.replace('__ID__', id))).data.receipt;
-                    if (!R.print([receipt])) alert('Allow pop-ups to print the receipt.');
+                    R.print([receipt]);
                 } catch (e) {
                     alert(e.message);
                 }

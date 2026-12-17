@@ -324,23 +324,40 @@
             + '.receipt-summary{line-height:1.6;font-size:15px}.receipt-item{line-height:1.5;word-break:break-word}'
             + '.text-center{text-align:center}';
 
-        /** Print one or more receipts (one per month) in one go. */
+        /**
+         * Print one or more receipts (one per month) in one go.
+         *
+         * Printed from a hidden frame in this page, not a new window: the
+         * browser blocked the new window (it opened after the payment was
+         * saved, not on a click), so the printer never came up.
+         */
         function print(receipts) {
             const list = (Array.isArray(receipts) ? receipts : [receipts]).filter(Boolean);
             if (!list.length) return false;
 
-            const win = window.open('', '_blank', 'width=420,height=760');
-            if (!win) return false;
+            const old = document.getElementById('np-print-frame');
+            if (old) old.remove();
 
+            const frame = document.createElement('iframe');
+            frame.id = 'np-print-frame';
+            frame.setAttribute('aria-hidden', 'true');
+            frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+            document.body.appendChild(frame);
+
+            const doc = frame.contentWindow.document;
             const body = list.map(buildReceiptHtml).join('<div style="page-break-after:always"></div>');
-            win.document.open();
-            win.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Payment Receipt</title><style>'
+            doc.open();
+            doc.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Payment Receipt</title><style>'
                 + PRINT_CSS + '</style></head><body>' + body + '</body></html>');
-            win.document.close();
-            win.focus();
+            doc.close();
+
             setTimeout(function () {
-                win.print();
-                setTimeout(function () { win.close(); }, 500);
+                try {
+                    frame.contentWindow.focus();
+                    frame.contentWindow.print();
+                } catch (e) {
+                    console.error('Receipt print failed', e);
+                }
             }, 300);
 
             return true;
