@@ -563,7 +563,7 @@
             function renderConfirm() {
                 const years = [];
                 const y = now.getFullYear();
-                for (let i = y - 2; i <= y + 1; i++) years.push(i);
+                for (let i = y - 2; i <= y + 2; i++) years.push(i);
                 let total = 0;
 
                 document.getElementById('np-confirm-classes').innerHTML = plan.map(function (entry, index) {
@@ -572,6 +572,13 @@
                     const months = Array.from(new Set(dueMonths(item).concat(Array.from(entry.months)))).sort();
                     const sub = fee * entry.months.size;
                     total += sub;
+
+                    // year / month boxes show the payment month: the month after
+                    // the last payment (this month when nothing is paid yet)
+                    const ticked = Array.from(entry.months).sort();
+                    const pick = ticked.length ? ticked[0] : (payMonth(item) || thisMonth);
+                    const pickY = Number(pick.slice(0, 4));
+                    const pickM = Number(pick.slice(5, 7));
 
                     const chips = months.length ? months.map(function (m) {
                         const on = entry.months.has(m);
@@ -604,8 +611,8 @@
                         + '<div class="np-pc-body">'
                         + '<div class="np-pc-label">Months</div><div>' + chips + '</div>'
                         + '<div class="np-add">'
-                        + '<select class="form-select" data-pc-year="' + index + '">' + years.map(function (v) { return '<option' + (v === y ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select>'
-                        + '<select class="form-select" data-pc-month="' + index + '">' + MONTHS.map(function (n, i) { return '<option value="' + (i + 1) + '"' + (i === now.getMonth() ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select>'
+                        + '<select class="form-select" data-pc-year="' + index + '">' + years.map(function (v) { return '<option' + (v === pickY ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select>'
+                        + '<select class="form-select" data-pc-month="' + index + '">' + MONTHS.map(function (n, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === pickM ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select>'
                         + '<button type="button" class="btn btn-outline-primary" data-pc-add="' + index + '"><i class="bi bi-plus-lg"></i> Add month</button></div>'
                         + (entry.error ? '<div class="np-pc-err">' + R.escapeHtml(entry.error) + '</div>' : '')
                         + '<div class="np-pc-label">Fee option</div><div>' + optionsHtml + '</div>'
