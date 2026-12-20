@@ -331,9 +331,12 @@
          * browser blocked the new window (it opened after the payment was
          * saved, not on a click), so the printer never came up.
          */
-        function print(receipts) {
+        function print(receipts, done) {
             const list = (Array.isArray(receipts) ? receipts : [receipts]).filter(Boolean);
-            if (!list.length) return false;
+            if (!list.length) {
+                if (done) done();
+                return false;
+            }
 
             const old = document.getElementById('np-print-frame');
             if (old) old.remove();
@@ -354,10 +357,13 @@
             setTimeout(function () {
                 try {
                     frame.contentWindow.focus();
+                    // returns when the print is sent (or its preview closed)
                     frame.contentWindow.print();
                 } catch (e) {
                     console.error('Receipt print failed', e);
                 }
+                // give the printer the page before the caller moves on
+                if (done) setTimeout(done, 800);
             }, 300);
 
             return true;
