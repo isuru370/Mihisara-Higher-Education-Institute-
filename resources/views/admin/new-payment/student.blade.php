@@ -48,7 +48,7 @@
                     <div>
                         <h5 class="fw-bold mb-0"><i class="bi bi-journal-bookmark-fill text-primary me-1"></i>Classes</h5>
                         <small class="text-muted">PAY takes the payment month (tick "+ Pay this month too" for the next one as well). Red: the payment month is this month or earlier.
-                            Keys: <kbd>1</kbd>–<kbd>9</kbd> select / unselect a class, <kbd>F8</kbd> pay the selected.</small>
+                            Keys: <kbd>1</kbd>–<kbd>9</kbd> select / unselect a class, <kbd>Enter</kbd> pay, <kbd>Enter</kbd> again to confirm and print.</small>
                     </div>
                     <div class="d-flex gap-2">
                         <button type="button" class="btn btn-outline-primary" id="np-select-due"><i class="bi bi-check2-all me-1"></i>Select all due</button>
@@ -81,7 +81,7 @@
                 <div class="small text-white-50">Selected</div>
                 <div class="fs-5 fw-semibold"><span id="np-bar-count">0</span> class(es) · Rs. <span id="np-bar-total">0.00</span></div>
             </div>
-            <button type="button" class="btn btn-danger btn-lg px-5 fw-bold" id="np-bar-pay"><i class="bi bi-cash-coin me-2"></i>PAY SELECTED <kbd class="ms-1">F8</kbd></button>
+            <button type="button" class="btn btn-danger btn-lg px-5 fw-bold" id="np-bar-pay"><i class="bi bi-cash-coin me-2"></i>PAY SELECTED <kbd class="ms-1">Enter</kbd></button>
         </div>
     </div>
 
@@ -759,11 +759,16 @@
                 button.disabled = false;
                 button.innerHTML = original;
 
-                if (receipts.length) {
-                    if (errorBox.classList.contains('d-none')) {
-                        bootstrap.Modal.getInstance(document.getElementById('npConfirm'))?.hide();
-                    }
-                    showReceipts(receipts);
+                if (receipts.length && errorBox.classList.contains('d-none')) {
+                    // all saved: print, then straight back to the Student ID box
+                    button.disabled = true;
+                    button.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Printing...';
+                    R.print(receipts, function () {
+                        window.location.href = startUrl;
+                    });
+                } else if (receipts.length) {
+                    // part saved: print those, keep the popup with the error
+                    R.print(receipts);
                     await load();
                 }
             }
@@ -806,10 +811,20 @@
                             ticked[item.enrollment_id] = !ticked[item.enrollment_id];
                             renderRows();
                         }
-                    } else if (e.key === 'F8') {
-                        // pay the selected classes
+                    } else if (e.key === 'F8' || (e.key === 'Enter' && !e.target.matches('button, a'))) {
+                        // Enter (or F8): pay the selected classes; with none
+                        // selected, the only class that can be paid
                         e.preventDefault();
-                        if (selectedItems().length) openConfirm(selectedItems());
+                        let items = selectedItems();
+                        if (!items.length) {
+                            const open = classes.filter(function (item) { return payable(item); });
+                            if (open.length === 1) items = open;
+                        }
+                        if (items.length) {
+                            openConfirm(items);
+                        } else {
+                            alertBox('Select the class first: press its number (1, 2, 3 ...).');
+                        }
                     }
                 }
             });
