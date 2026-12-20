@@ -114,6 +114,30 @@
 
             </form>
 
+            @php
+                $cutoffDay = \App\Support\SalaryMonth::cutoffDay();
+                $salaryMonth = \Carbon\Carbon::create($year, $month, 1);
+                $nextMonthName = $salaryMonth->copy()->addMonth()->format('M');
+            @endphp
+            <form method="POST" action="{{ route('admin.teacher-salaries.settings') }}"
+                class="d-flex flex-wrap align-items-center gap-2 mt-3 pt-3 border-top">
+                @csrf
+                <label class="fw-semibold mb-0" for="salary_cutoff_day"><i class="bi bi-calendar-check me-1"></i>Salary paid on day</label>
+                <input type="number" min="0" max="28" name="salary_cutoff_day" id="salary_cutoff_day"
+                    value="{{ $cutoffDay }}" class="form-control" style="width: 90px">
+                <span class="text-muted small">of the next month</span>
+                <button class="btn btn-outline-primary btn-sm">Save</button>
+                <span class="small text-muted w-100">
+                    @if ($cutoffDay > 0)
+                        {{ $salaryMonth->format('F') }} salary = fees taken in {{ $salaryMonth->format('F') }}
+                        + fees for {{ $salaryMonth->format('F') }} (or an earlier month) taken on {{ $nextMonthName }} 1–{{ $cutoffDay }}.
+                        Fees for an earlier month taken on {{ $salaryMonth->format('M') }} 1–{{ $cutoffDay }} went to the month before. 0 = by the day taken only.
+                    @else
+                        Off: a month's salary has the fees taken in that month only.
+                    @endif
+                </span>
+            </form>
+
         </div>
 
         <!-- SUMMARY -->

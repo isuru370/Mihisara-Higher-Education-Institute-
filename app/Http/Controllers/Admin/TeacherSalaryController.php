@@ -414,4 +414,19 @@ class TeacherSalaryController extends Controller
             );
         }
     }
+
+    /**
+     * Salary cut-off day: the day of the next month the salary is paid; fees
+     * for the month (or earlier) taken by then count for the month. 0 = off.
+     */
+    public function saveSettings(Request $request)
+    {
+        $data = $request->validate([
+            'salary_cutoff_day' => ['required', 'integer', 'min:0', 'max:28'],
+        ]);
+
+        \App\Models\AppSetting::put(\App\Support\SalaryMonth::SETTING, (string) $data['salary_cutoff_day']);
+
+        return back()->with('success', 'Salary cut-off day saved: ' . ($data['salary_cutoff_day'] ?: 'off') . '.');
+    }
 }
