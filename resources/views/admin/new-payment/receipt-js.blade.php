@@ -188,7 +188,12 @@
                 let html = `
                     <div id="receipt-print-area" class="receipt-paper">
                         <div class="text-center">
-                            <strong>{{ config('app.name') }}</strong><br>
+                            {{-- name on two lines: "Mihisara" / "Higher Education Institute" --}}
+                            @php($receiptName = explode(' ', trim(config('app.name')), 2))
+                            <strong class="receipt-name">{{ $receiptName[0] }}</strong><br>
+                            @if (!empty($receiptName[1]))
+                                <strong class="receipt-name-sub">{{ $receiptName[1] }}</strong><br>
+                            @endif
                             PAYMENT RECEIPT
                         </div>
                         <div class="receipt-line"></div>
@@ -322,6 +327,7 @@
             + '.receipt-paper{width:58mm;box-sizing:border-box;padding:3mm;font-size:13px;line-height:1.5}'
             + '.receipt-paper strong{font-size:14px}.receipt-line{border-top:1px dashed #000;margin:7px 0}'
             + '.receipt-summary{line-height:1.6;font-size:15px}.receipt-item{line-height:1.5;word-break:break-word}'
+            + '.receipt-paper .receipt-name{font-size:18px;letter-spacing:1px}.receipt-paper .receipt-name-sub{font-size:12px;white-space:nowrap}'
             + '.text-center{text-align:center}';
 
         /**
