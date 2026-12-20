@@ -894,6 +894,12 @@ Route::middleware([
             'index'
         ])->name('teacher-salaries.index');
 
+        // salary cut-off day (fees taken next month up to this day count for the month)
+        Route::post('/teacher-salaries/settings', [
+            TeacherSalaryController::class,
+            'saveSettings'
+        ])->name('teacher-salaries.settings');
+
         Route::get('/teacher-salaries/{teacher}/{year}/{month}', [
             TeacherSalaryController::class,
             'show'

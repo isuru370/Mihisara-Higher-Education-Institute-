@@ -11,6 +11,7 @@ use App\Models\StudentClass;
 use App\Models\Teacher;
 use App\Models\TeacherPayment;
 use App\Models\TeacherSalary;
+use App\Support\SalaryMonth;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -39,9 +40,11 @@ class MonthlyReportController extends Controller
 
         return $teachers->map(function ($teacher) use ($year, $month, $startDate, $endDate) {
 
-            $grossIncome = PaymentSplitSnapshot::where('teacher_id', $teacher->id)
-                ->whereBetween('payment_date', [$startDate, $endDate])
-                ->sum('teacher_amount');
+            $grossIncome = SalaryMonth::snapshots(
+                PaymentSplitSnapshot::query()->where('teacher_id', $teacher->id),
+                $year,
+                $month
+            )->sum('teacher_amount');
 
             $advanceDeduction = TeacherPayment::where('teacher_id', $teacher->id)
                 ->whereBetween('payment_date', [$startDate, $endDate])
@@ -560,8 +563,7 @@ class MonthlyReportController extends Controller
                                     'paid_at'
                                 )
                                     ->where('status', 'completed')
-                                    ->whereYear('paid_at', $year)
-                                    ->whereMonth('paid_at', $month);
+                                    ->where(fn ($q) => SalaryMonth::payments($q, $year, $month));
                             },
                             'classCategoryFee:id,student_class_id,class_category_id,fee',
                             'classCategoryFee.category:id,category_name',
