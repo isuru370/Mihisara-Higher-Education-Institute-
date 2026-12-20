@@ -7,6 +7,7 @@ use App\Models\PaymentSplitSnapshot;
 use App\Models\StudentClass;
 use App\Models\TeacherPayment;
 use App\Models\TeacherSalary;
+use App\Support\SalaryMonth;
 use Carbon\Carbon;
 
 class TeacherSalaryService
@@ -34,10 +35,11 @@ class TeacherSalaryService
 
         foreach ($teachers as $teacher) {
 
-            $gross = PaymentSplitSnapshot::query()
-                ->where('teacher_id', $teacher->id)
-                ->whereBetween('payment_date', [$start, $end])
-                ->sum('teacher_amount');
+            $gross = SalaryMonth::snapshots(
+                PaymentSplitSnapshot::query()->where('teacher_id', $teacher->id),
+                $year,
+                $month
+            )->sum('teacher_amount');
 
             $payments = TeacherPayment::query()
                 ->where('teacher_id', $teacher->id)
@@ -108,10 +110,11 @@ class TeacherSalaryService
         // ======================
         // CLASS INCOME SNAPSHOTS
         // ======================
-        $snapshots = PaymentSplitSnapshot::query()
-            ->where('teacher_id', $teacherId)
-            ->whereBetween('payment_date', [$start, $end])
-            ->get();
+        $snapshots = SalaryMonth::snapshots(
+            PaymentSplitSnapshot::query()->where('teacher_id', $teacherId),
+            $year,
+            $month
+        )->get();
 
         $totalClassIncome = $snapshots->sum('payment_amount');
         $teacherEarnings = $snapshots->sum('teacher_amount');
@@ -196,11 +199,11 @@ class TeacherSalaryService
         // =========================
         // Teacher Gross Earnings
         // =========================
-        $grossAmount = PaymentSplitSnapshot::query()
-            ->where('teacher_id', $teacherId)
-            ->whereYear('payment_date', $year)
-            ->whereMonth('payment_date', $month)
-            ->sum('teacher_amount');
+        $grossAmount = SalaryMonth::snapshots(
+            PaymentSplitSnapshot::query()->where('teacher_id', $teacherId),
+            $year,
+            $month
+        )->sum('teacher_amount');
 
         // =========================
         // Advance Total
@@ -273,11 +276,11 @@ class TeacherSalaryService
         $month = $date->month;
 
         // 💰 teacher monthly income (FIXED)
-        $teacherIncome = PaymentSplitSnapshot::query()
-            ->where('teacher_id', $teacherId)
-            ->whereYear('payment_date', $year)
-            ->whereMonth('payment_date', $month)
-            ->sum('teacher_amount');
+        $teacherIncome = SalaryMonth::snapshots(
+            PaymentSplitSnapshot::query()->where('teacher_id', $teacherId),
+            $year,
+            $month
+        )->sum('teacher_amount');
 
         $usedAmount = TeacherPayment::query()
             ->where('teacher_id', $teacherId)
@@ -431,10 +434,11 @@ class TeacherSalaryService
     |--------------------------------------------------------------------------
     */
 
-        $teacherTotal = PaymentSplitSnapshot::query()
-            ->where('teacher_id', $teacherId)
-            ->whereBetween('payment_date', [$startDate, $endDate])
-            ->sum('teacher_amount');
+        $teacherTotal = SalaryMonth::snapshots(
+            PaymentSplitSnapshot::query()->where('teacher_id', $teacherId),
+            $year,
+            $month
+        )->sum('teacher_amount');
 
         /*
     |--------------------------------------------------------------------------
@@ -485,10 +489,11 @@ class TeacherSalaryService
                         ->withSum([
                             'payments as monthly_paid_amount' => function ($paymentQuery) use ($year, $month) {
 
-                                $paymentQuery
-                                    ->where('status', 'completed')
-                                    ->whereYear('paid_at', $year)
-                                    ->whereMonth('paid_at', $month);
+                                SalaryMonth::payments(
+                                    $paymentQuery->where('status', 'completed'),
+                                    $year,
+                                    $month
+                                );
                             }
                         ], 'amount');
                 }
