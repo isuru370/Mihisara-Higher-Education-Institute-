@@ -43,6 +43,28 @@ services:
       php artisan queue:work database --queue=notifications,sms,default --sleep=3 --tries=3 --timeout=30
       "
 
+  # Laravel scheduler (backup, expired students, class promotions).
+  # schedule:work runs schedule:run every minute inside this container, so
+  # Coolify > Scheduled Tasks is not needed: turn that task OFF for this app,
+  # otherwise every task runs twice.
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: always
+    volumes:
+      - storage_volume:/var/www/html/storage
+      - uploads_volume:/var/www/html/public/uploads
+    environment:
+      - APP_ENV=production
+      - APP_URL=https://mihisaraeducation.nexorait.lk
+      - QUEUE_CONNECTION=database
+    command: >
+      sh -c "
+      chown -R www-data:www-data /var/www/html/storage /var/www/html/public/uploads &&
+      exec su -s /bin/sh www-data -c 'php artisan schedule:work'
+      "
+
 volumes:
   storage_volume:
   uploads_volume:
