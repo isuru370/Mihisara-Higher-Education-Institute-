@@ -3,7 +3,7 @@
  * this browser, so they open when the internet is down. Data (students,
  * payments) is not kept here: the page keeps it (np-offline.js).
  */
-const VERSION = 'np-offline-v2';
+const VERSION = 'np-offline-v3';
 const PAGES = 'np-pages-' + VERSION;
 const ASSETS = 'np-assets-' + VERSION;
 const BASE = @json(rtrim(parse_url(route('admin.new-payment.index'), PHP_URL_PATH), '/'));
@@ -43,9 +43,7 @@ function keep(urls) {
 
 self.addEventListener('install', function (event) {
     event.waitUntil(
-        caches.open(PAGES)
-            .then(function (cache) { return cache.add(new Request(INDEX, { credentials: 'same-origin' })); })
-            .catch(function () {})
+        keepPages()
             .then(function () { return keep(CDN_FILES); })
             .then(function () { return self.skipWaiting(); })
     );
@@ -77,7 +75,32 @@ function withTimeout(promise, ms) {
     });
 }
 
+// the page says the internet is down: pages come from the copy at once
+// (no waiting for the network), for 2 minutes after the last word
+let offlineSince = 0;
+
+/**
+ * The ID page and the student page, kept at once: without them the first
+ * time offline would open nothing (or the ID page for a student).
+ */
+function keepPages() {
+    return caches.open(PAGES).then(function (cache) {
+        return Promise.all([INDEX, SHELL].map(function (url) {
+            return fetch(new Request(url, { credentials: 'same-origin' })).then(function (response) {
+                // logged out: the login page, not this one
+                if (response.ok && !response.redirected) return cache.put(url, response);
+            }).catch(function () {});
+        }));
+    });
+}
+
 self.addEventListener('message', function (event) {
+    if (event.data && event.data.type === 'np-pages') {
+        event.waitUntil(keepPages());
+    }
+    if (event.data && event.data.type === 'np-online') {
+        offlineSince = event.data.online ? 0 : Date.now();
+    }
     if (event.data && event.data.type === 'np-keep' && Array.isArray(event.data.urls)) {
         event.waitUntil(keep(event.data.urls.filter(function (u) {
             try {
@@ -96,8 +119,9 @@ self.addEventListener('fetch', function (event) {
 
     // payment pages: the server first; without internet, the kept copy
     if (request.mode === 'navigate' && isPaymentPage(url)) {
+        const knownOffline = offlineSince && Date.now() - offlineSince < 120000;
         event.respondWith(
-            withTimeout(fetch(request), 8000).then(function (response) {
+            (knownOffline ? Promise.reject(new Error('offline')) : withTimeout(fetch(request), 4000)).then(function (response) {
                 const loginPage = response.redirected && new URL(response.url).pathname === LOGIN;
                 if (response.ok && !loginPage) {
                     const copy = response.clone();
@@ -132,11 +156,18 @@ self.addEventListener('fetch', function (event) {
         event.respondWith(
             caches.open(ASSETS).then(function (cache) {
                 return cache.match(request, { ignoreVary: true }).then(function (hit) {
+                    // offline: the kept copy, no request that only waits
+                    if (hit && offlineSince && Date.now() - offlineSince < 120000) return hit;
                     const fresh = fetch(request).then(function (response) {
                         if (response.ok || response.type === 'opaque') cache.put(request, response.clone());
                         return response;
                     }).catch(function () { return hit; });
-                    return hit || fresh;
+                    if (hit) return hit;
+                    // not kept yet: wait 4 s at most. Internet "connected" but
+                    // not working would hold a CSS file, and with it the page.
+                    return withTimeout(fresh, 4000).catch(function () {
+                        return new Response('', { status: 504, statusText: 'No internet' });
+                    }).then(function (r) { return r || new Response('', { status: 504, statusText: 'No internet' }); });
                 });
             })
         );
