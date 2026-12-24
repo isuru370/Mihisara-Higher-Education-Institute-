@@ -13,10 +13,22 @@
     const cfg = window.NP_OFFLINE || {};
     const DB_NAME = 'np-offline';
     const LOOP_MS = 30000;          // check the internet every 30 s
-    const FETCH_MS = 8000;          // a request slower than this: offline
+    const LOOP_OFFLINE_MS = 10000;  // ... every 10 s while it is down
+    const FETCH_MS = 5000;          // a request slower than this: offline
+    const STATE_KEY = 'np-offline-state';
+    const STATE_MAX_AGE = 120000;   // "offline" remembered between pages for 2 min
+
+    /** The last known state (the page before this one): no waiting again. */
+    function rememberedOnline() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(STATE_KEY) || 'null');
+            if (saved && Date.now() - saved.at < STATE_MAX_AGE) return saved.online;
+        } catch (e) { /* no storage */ }
+        return navigator.onLine !== false;
+    }
 
     const state = {
-        online: navigator.onLine !== false,
+        online: rememberedOnline(),
         loggedIn: true,
         pack: null,                 // {meta, students, aliases, changesSince, savedAt}
         byEnrollment: {},           // enrollment_id -> student key
@@ -113,9 +125,16 @@
      * e.offline = true (and the page goes offline).
      */
     function offlineFetch(url, options, ms) {
+        // known offline: do not wait for the network again (the check
+        // every 10 s finds out when it is back)
+        if (state.online === false && !(options && options.probe)) {
+            return Promise.reject(OfflineError());
+        }
+
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const timer = setTimeout(function () { if (controller) controller.abort(); }, ms || FETCH_MS);
         const opts = Object.assign({ credentials: 'same-origin' }, options || {});
+        delete opts.probe;
         if (controller) opts.signal = controller.signal;
 
         return fetch(url, opts).then(function (response) {
@@ -130,10 +149,19 @@
     }
 
     function setOnline(value) {
+        try { localStorage.setItem(STATE_KEY, JSON.stringify({ online: value, at: Date.now() })); } catch (e) { /* no storage */ }
+        tellServiceWorker(value);
         if (state.online !== value) {
             state.online = value;
             render();
             if (value) loop();
+        }
+    }
+
+    /** Offline: the service worker opens pages from its copy at once. */
+    function tellServiceWorker(value) {
+        if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+            navigator.serviceWorker.controller.postMessage({ type: 'np-online', online: value });
         }
     }
 
@@ -391,7 +419,7 @@
         if (state.busy) return Promise.resolve();
         state.busy = true;
 
-        return offlineFetch(cfg.pingUrl, { headers: { Accept: 'application/json' }, cache: 'no-store' }, 5000)
+        return offlineFetch(cfg.pingUrl, { headers: { Accept: 'application/json' }, cache: 'no-store', probe: true }, 4000)
             .then(function (r) { return r.json(); })
             .then(function (ping) {
                 state.loggedIn = !!ping.logged_in;
@@ -557,6 +585,7 @@
                     .map(function (e) { return e.name; })
                     .filter(function (u) { return /^https?:/.test(u); });
                 if (registration.active && urls.length) registration.active.postMessage({ type: 'np-keep', urls: urls });
+                if (registration.active && state.online) registration.active.postMessage({ type: 'np-pages' });
             };
             if (document.readyState === 'complete') setTimeout(send, 1000);
             else window.addEventListener('load', function () { setTimeout(send, 1000); });
@@ -567,11 +596,14 @@
     }
 
     window.addEventListener('online', function () { loop(); });
+    tellServiceWorker(state.online);
     window.addEventListener('offline', function () { setOnline(false); });
 
     ready.then(function () {
         loop();
-        setInterval(loop, LOOP_MS);
+        (function next() {
+            setTimeout(function () { loop().then(next, next); }, state.online === false ? LOOP_OFFLINE_MS : LOOP_MS);
+        })();
     });
 
     window.NpOffline = {
