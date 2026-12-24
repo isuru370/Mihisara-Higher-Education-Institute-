@@ -100,6 +100,10 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
+                    <div id="np-confirm-offline" class="alert alert-warning fw-semibold mb-3 d-none" data-persist-alert="true">
+                        <i class="bi bi-wifi-off me-1"></i>No internet: the payment is saved on this computer, the receipt gets an offline number
+                        (<span id="np-confirm-device">PC1</span>-...), and it is sent by itself when the internet is back.
+                    </div>
                     <div id="np-confirm-classes"></div>
                     <div class="d-flex justify-content-end align-items-baseline gap-3 border-top pt-3 mb-3 np-total-row">
                         <span class="text-muted fw-bold">TOTAL</span>
@@ -595,6 +599,8 @@
 
                 renderConfirm();
                 document.getElementById('np-confirm-error').classList.add('d-none');
+                document.getElementById('np-confirm-offline').classList.toggle('d-none', NpOffline.isOnline());
+                document.getElementById('np-confirm-device').textContent = NpOffline.info().device || 'PC';
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('npConfirm')).show();
             }
 
@@ -740,7 +746,8 @@
                         body: JSON.stringify(data),
                     }, 20000);
                 } catch (e) {
-                    throw new Error(e.offline ? 'No internet: the payment was not saved. Try again when the internet is back.' : e.message);
+                    // no internet: the caller saves it on this computer
+                    throw e;
                 }
                 if (response.status === 419 || response.status === 401) {
                     throw new Error('You are logged out: the payment was not saved. Log in again and take the payment.');
@@ -774,9 +781,12 @@
                 });
                 const receipts = [];
                 const saved = [];
+                let offline = !NpOffline.isOnline();
                 try {
                     for (const month of Object.keys(byMonth).sort()) {
-                        const result = await postJson(bulkPayUrl, {
+                        const group = {
+                            month: month,
+                            items: byMonth[month].map(function (entry) { return entry.item; }),
                             payments: byMonth[month].map(function (entry) {
                                 const payment = {
                                     code: student.custom_id || code,
@@ -786,15 +796,30 @@
                                     mark_method: markMethod,
                                     payment_method: method,
                                     note: note,
+                                    // the same id online and offline: never saved twice
+                                    local_uuid: NpOffline.uuid(),
                                 };
                                 if (entry.optionId !== null && entry.optionId !== currentOptionId(entry.item)) {
                                     payment.fee_option_id = entry.optionId;
                                 }
                                 return payment;
                             }),
-                        });
-                        saved.push(label(month));
-                        if (result.data?.receipt) receipts.push(result.data.receipt);
+                        };
+
+                        if (!offline) {
+                            try {
+                                const result = await postJson(bulkPayUrl, { payments: group.payments });
+                                saved.push(label(month));
+                                if (result.data?.receipt) receipts.push(result.data.receipt);
+                                continue;
+                            } catch (e) {
+                                if (!e.offline) throw e;
+                                offline = true;   // the internet went: this month and the rest on this computer
+                            }
+                        }
+
+                        receipts.push(await NpOffline.savePayments(student, group, method));
+                        saved.push(label(month) + ' (offline)');
                     }
                 } catch (e) {
                     errorBox.textContent = (saved.length ? 'Saved: ' + saved.join(', ') + '. ' : '') + 'Not saved: ' + e.message;

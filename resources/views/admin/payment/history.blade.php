@@ -136,6 +136,9 @@
                                 @endphp
                                 <tr>
                                     <td class="fw-semibold">{{ $row->receipt_number ?: '#' . $row->id }}
+                                        @if ($row->offline_receipt_no)
+                                            <div class="small text-muted fw-normal" title="Taken without internet: the receipt the student has"><i class="bi bi-wifi-off me-1"></i>{{ $row->offline_receipt_no }}</div>
+                                        @endif
                                         @if ($row->status !== 'completed')
                                             <span class="badge bg-secondary">{{ ucfirst($row->status) }}</span>
                                         @endif
@@ -270,6 +273,7 @@
                         ['Method', METHODS[p.payment_method] || p.payment_method], ['Reference', p.reference_number],
                         ['Taken by', p.cashier], ['Taken from', (p.mark_method || '').replace('_', ' ')], ['Status', p.status], ['Note', p.note],
                     ];
+                    if (p.offline_receipt_no) rows.unshift(['Offline receipt', p.offline_receipt_no + ' (taken without internet)']);
                     body.innerHTML = '<table class="table table-sm ph-detail mb-0">' + rows.map(function (r) {
                         return '<tr><th>' + r[0] + '</th><td>' + R.escapeHtml(r[1] || '-') + '</td></tr>';
                     }).join('') + '</table>';
