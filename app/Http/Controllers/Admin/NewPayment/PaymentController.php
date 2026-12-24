@@ -253,6 +253,12 @@ class PaymentController extends Controller
                 'string',
             ],
 
+            // the browser's id for the payment: sent twice, saved once
+            'payments.*.local_uuid' => [
+                'nullable',
+                'uuid',
+            ],
+
             // the fee option picked in the popup (kept for the class)
             'payments.*.fee_option_id' => [
                 'nullable',

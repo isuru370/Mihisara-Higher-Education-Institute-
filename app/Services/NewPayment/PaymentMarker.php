@@ -355,7 +355,14 @@ class PaymentMarker
 
                 'student_class_enrollment_id' => $enrollment->id,
 
-                'user_id' => auth()->id(),
+                // offline payments: the cashier who took the money
+                'user_id' => $data['user_id'] ?? auth()->id(),
+
+                // the browser's id for this payment: a payment sent twice
+                // (answer lost, sent again offline) is saved once
+                'local_uuid' => $data['local_uuid'] ?? null,
+
+                'offline_receipt_no' => $data['offline_receipt_no'] ?? null,
 
                 'mark_method' => $markMethod,
 
@@ -392,6 +399,18 @@ class PaymentMarker
             */
 
             $message = strtolower($e->getMessage());
+
+            if (str_contains($message, 'payments_local_uuid_unique')) {
+                throw new DuplicateLocalPayment('This payment was already saved.');
+            }
+
+            // a computer gave the same offline number twice (its browser
+            // data was cleared): the admin decides
+            if (str_contains($message, 'payments_offline_receipt_no_unique')) {
+                throw new \RuntimeException(
+                    'Offline receipt ' . ($data['offline_receipt_no'] ?? '') . ' is already used by another payment.'
+                );
+            }
 
             if (
                 str_contains(

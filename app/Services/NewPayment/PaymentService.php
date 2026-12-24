@@ -43,6 +43,15 @@ class PaymentService
             );
         }
 
+        return $this->readStudent($student);
+    }
+
+    /**
+     * The same as read(), for a student already found (the offline copy
+     * of the payment screen builds it for every active student).
+     */
+    public function readStudent(\App\Models\Student $student): array
+    {
         $enrollments = $this->studentFinder
             ->getActiveEnrollments($student);
 
@@ -316,6 +325,27 @@ class PaymentService
         |
         */
 
+        /*
+        |--------------------------------------------------------------------------
+        | Sent Again (the answer was lost, e.g. the internet went)
+        |--------------------------------------------------------------------------
+        |
+        | Every payment carries the browser's id (local_uuid). When they are
+        | all saved already, the same receipt is given again: nothing is
+        | paid twice.
+        |
+        */
+
+        $uuids = array_values(array_filter(array_column($payments, 'local_uuid')));
+
+        if ($uuids && count($uuids) === count($payments)) {
+            $existing = Payment::query()->whereIn('local_uuid', $uuids)->orderBy('id')->get();
+
+            if ($existing->count() === count($uuids)) {
+                return $this->bulkResult($existing->all(), $existing->first()->paid_at);
+            }
+        }
+
         $firstCode = trim(
             (string) ($payments[0]['code'] ?? '')
         );
@@ -531,6 +561,17 @@ class PaymentService
             $this->queueNotification($payment);
         }
 
+        return $this->bulkResult($createdPayments, $paidAt);
+    }
+
+    /**
+     * The answer to a bulk payment: the payments, ONE receipt for them,
+     * the totals.
+     *
+     * @param Payment[] $createdPayments
+     */
+    private function bulkResult(array $createdPayments, $paidAt): array
+    {
         /*
         |--------------------------------------------------------------------------
         | Build Payment Data
@@ -628,6 +669,52 @@ class PaymentService
                 'Y-m-d H:i:s'
             ),
         ];
+    }
+
+    /**
+     * Save ONE payment taken without internet (offline payments), with the
+     * time the money was taken and the cashier who took it. The same
+     * checks as a payment taken online (enrollment, fee, month not paid).
+     *
+     * Throws DuplicateLocalPayment when it is saved already, and
+     * RuntimeException / InvalidArgumentException when it cannot be saved
+     * (it then waits for the admin as a sync problem).
+     */
+    public function saveOffline(array $data, \Illuminate\Support\Carbon $paidAt, ?int $userId): Payment
+    {
+        $existing = Payment::query()->where('local_uuid', $data['local_uuid'])->first();
+        if ($existing) {
+            throw new DuplicateLocalPayment('This payment was already saved.');
+        }
+
+        // the student may have been made inactive since: the money was
+        // taken, so the payment is still saved
+        $student = \App\Models\Student::query()
+            ->where(fn ($q) => $q->where('custom_id', trim((string) $data['code']))->orWhere('temporary_qr_code', trim((string) $data['code'])))
+            ->first();
+
+        if (!$student) {
+            throw new \RuntimeException('Student ' . $data['code'] . ' was not found.');
+        }
+
+        $payment = DB::transaction(function () use ($data, $paidAt, $userId, $student) {
+            $enrollment = $this->studentFinder->findEnrollment($student, (int) $data['enrollment_id']);
+
+            if (!$enrollment) {
+                throw new \RuntimeException('The class of this payment is not active for the student any more.');
+            }
+
+            $this->applyFeeOption($enrollment, $data['fee_option_id'] ?? null);
+
+            return $this->paymentMarker->mark($student, $enrollment, [
+                'paid_at' => $paidAt,
+                'user_id' => $userId,
+            ] + $data);
+        });
+
+        $this->queueNotification($payment);
+
+        return $payment;
     }
 
     /**
