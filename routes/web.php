@@ -34,6 +34,7 @@ use App\Http\Controllers\Admin\LogController;
 use App\Http\Controllers\Admin\MonthlyReportController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\ReceiptController;
+use App\Http\Controllers\Admin\NewPayment\OfflineController;
 use App\Http\Controllers\Admin\NewPayment\PaymentController;
 use App\Http\Controllers\Admin\StudentCardController;
 use App\Http\Controllers\Admin\StudentCardRegistrationController;
@@ -67,6 +68,13 @@ Route::get('/', function () {
     return view('welcome');
 })->name('welcome');
 
+
+// Offline payments (public, no data): the service worker that keeps the
+// payment pages for when the internet is down, and the "are we online" check
+Route::get('/admin/new-payment/offline-sw.js', [OfflineController::class, 'serviceWorker'])
+    ->name('offline.sw');
+Route::get('/offline/ping', [OfflineController::class, 'ping'])
+    ->name('offline.ping');
 
 Route::get('/contact_administrator', function () {
     return view('contact_administrator');
@@ -376,6 +384,20 @@ Route::middleware([
 
                 Route::post('/bulk-pay', 'bulkPay')
                     ->name('bulk-pay');
+            });
+
+        // Offline payments: the copy of every active student for this
+        // computer, what changed since, and this computer's receipt name
+        Route::prefix('new-payment/offline')
+            ->name('new-payment.offline.')
+            ->middleware('role:ADMIN,USER')
+            ->controller(OfflineController::class)
+            ->group(function () {
+                Route::get('/pack', 'pack')->name('pack');
+                Route::get('/changes', 'changes')->name('changes');
+                Route::get('/token', 'token')->name('token');
+                Route::post('/device', 'registerDevice')->name('device');
+                Route::post('/sync', 'sync')->name('sync');
             });
 
 
@@ -701,6 +723,14 @@ Route::middleware([
                 Route::get('/payment-history/{payment}', 'show')->name('payment-history.show');
                 Route::get('/payment-history/{payment}/receipt', 'receipt')->name('payment-history.receipt');
                 Route::delete('/payment-history/{payment}', 'destroy')->name('payment-history.destroy');
+            });
+
+        // Payment Sync Problems: offline payments the server could not save
+        Route::controller(\App\Http\Controllers\Admin\Payment\OfflineSyncProblemController::class)
+            ->group(function () {
+                Route::get('/payment-sync-problems', 'index')->name('payment-sync-problems.index');
+                Route::post('/payment-sync-problems/{id}/pay-month', 'payMonth')->whereNumber('id')->name('payment-sync-problems.pay-month');
+                Route::post('/payment-sync-problems/{id}/close', 'close')->whereNumber('id')->name('payment-sync-problems.close');
             });
 
 

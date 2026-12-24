@@ -76,6 +76,7 @@ class PaymentHistoryController extends Controller
             'data' => [
                 'id' => $payment->id,
                 'receipt_number' => $payment->receipt_number,
+                'offline_receipt_no' => $payment->offline_receipt_no,
                 'student' => trim(optional($payment->student)->custom_id . ' - ' . (optional($payment->student)->full_name ?: optional($payment->student)->initial_name)),
                 'class' => optional($class)->class_name,
                 'category' => optional(optional(optional($payment->enrollment)->classCategoryFee)->category)->category_name,
@@ -234,6 +235,8 @@ class PaymentHistoryController extends Controller
                 $term = '%' . $f['search'] . '%';
                 $q->where(function ($w) use ($term) {
                     $w->where('receipt_number', 'like', $term)
+                        // the receipt printed without internet (PC1-000045)
+                        ->orWhere('offline_receipt_no', 'like', $term)
                         ->orWhereHas('student', fn ($s) => $s->where('custom_id', 'like', $term)
                             ->orWhere('full_name', 'like', $term)
                             ->orWhere('initial_name', 'like', $term));

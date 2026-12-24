@@ -78,6 +78,27 @@
                         <span>Payment History</span>
                     </button>
                 </div>
+
+                {{-- offline payments the server could not save (only when there are some) --}}
+                @php
+                    $syncProblems = \Illuminate\Support\Facades\Schema::hasTable('offline_payment_conflicts')
+                        ? \Illuminate\Support\Facades\DB::table('offline_payment_conflicts')->where('status', 'open')->count()
+                        : 0;
+                @endphp
+                @if ($syncProblems || request()->routeIs('admin.payment-sync-problems.*'))
+                    <div class="nav-item">
+                        <button type="button"
+                            class="nav-link-custom {{ request()->routeIs('admin.payment-sync-problems.*') ? 'active' : '' }}"
+                            data-route="admin.payment-sync-problems.index"
+                            data-href="{{ route('admin.payment-sync-problems.index') }}">
+                            <i class="bi bi-exclamation-octagon"></i>
+                            <span>Payment Sync Problems</span>
+                            @if ($syncProblems)
+                                <span class="badge bg-danger rounded-pill ms-auto">{{ $syncProblems }}</span>
+                            @endif
+                        </button>
+                    </div>
+                @endif
             @endif
 
         </div>

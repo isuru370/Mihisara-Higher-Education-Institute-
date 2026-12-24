@@ -25,6 +25,12 @@
 
         <div id="np-load-error" class="alert alert-danger d-none" data-persist-alert="true"></div>
 
+        {{-- no internet: the student comes from this computer's offline copy --}}
+        <div id="np-offline-note" class="alert alert-warning fw-semibold d-none" data-persist-alert="true">
+            <i class="bi bi-wifi-off me-1"></i>No internet. This student comes from this computer's offline copy
+            (<span id="np-offline-time">-</span>). Payments taken by other computers after that are not shown.
+        </div>
+
         <div id="np-page" class="d-none">
             {{-- STUDENT --}}
             <div class="np-card np-student mb-4">
@@ -94,6 +100,10 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
+                    <div id="np-confirm-offline" class="alert alert-warning fw-semibold mb-3 d-none" data-persist-alert="true">
+                        <i class="bi bi-wifi-off me-1"></i>No internet: the payment is saved on this computer, the receipt gets an offline number
+                        (<span id="np-confirm-device">PC1</span>-...), and it is sent by itself when the internet is back.
+                    </div>
                     <div id="np-confirm-classes"></div>
                     <div class="d-flex justify-content-end align-items-baseline gap-3 border-top pt-3 mb-3 np-total-row">
                         <span class="text-muted fw-bold">TOTAL</span>
@@ -219,11 +229,15 @@
 
 @push('scripts')
     @include('admin.new-payment.receipt-js')
+    @include('admin.new-payment.offline-js')
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const R = window.NpReceipt;
-            const code = @json($code);
-            const markMethod = @json($markMethod);
+            // from the URL: without internet this page is the kept copy of
+            // another student's page, so the code in it is not this one
+            const urlCode = decodeURIComponent((window.location.pathname.split('/student/')[1] || '').replace(/\/+$/, ''));
+            const code = urlCode && urlCode !== '__offline__' ? urlCode : @json($code);
+            const markMethod = new URLSearchParams(window.location.search).get('m') === 'qr_web' ? 'qr_web' : 'manual_web';
             const readUrl = @json(route('admin.new-payment.read'));
             const bulkPayUrl = @json(route('admin.new-payment.bulk-pay'));
             const startUrl = @json(route('admin.new-payment.index'));
@@ -337,20 +351,48 @@
 
             /* ---------------- load ---------------- */
 
-            async function load() {
+            /**
+             * The student: from the server, or without internet from this
+             * computer's offline copy.
+             */
+            async function readStudent() {
                 try {
-                    const response = await fetch(readUrl, {
+                    const response = await NpOffline.fetch(readUrl, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
                         body: JSON.stringify({ code: code }),
                     });
                     const json = await response.json().catch(function () { return {}; });
+                    if (response.status === 419 || response.status === 401) {
+                        throw new Error('You are logged out. Log in again, then scan the student again.');
+                    }
                     if (!response.ok || json.status !== 'success') {
                         throw new Error(json.message || 'Student not found.');
                     }
+                    document.getElementById('np-offline-note').classList.add('d-none');
+                    return json.data;
+                } catch (e) {
+                    if (!e.offline) throw e;
+                    const data = await NpOffline.find(code);
+                    if (!data) {
+                        throw new Error('No internet, and student ' + code + ' is not in this computer\'s offline copy. '
+                            + 'Check the ID, or take this payment when the internet is back.');
+                    }
+                    const info = NpOffline.info();
+                    document.getElementById('np-offline-time').textContent = info.savedAt
+                        ? new Date(info.savedAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+                        : '-';
+                    document.getElementById('np-offline-note').classList.remove('d-none');
+                    return data;
+                }
+            }
 
-                    student = json.data.student || {};
-                    classes = json.data.classes || [];
+            async function load() {
+                try {
+                    const data = await readStudent();
+
+                    student = data.student || {};
+                    classes = data.classes || [];
                     skipTo = {};
                     alsoNext = {};
                     ticked = {};
@@ -557,6 +599,8 @@
 
                 renderConfirm();
                 document.getElementById('np-confirm-error').classList.add('d-none');
+                document.getElementById('np-confirm-offline').classList.toggle('d-none', NpOffline.isOnline());
+                document.getElementById('np-confirm-device').textContent = NpOffline.info().device || 'PC';
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('npConfirm')).show();
             }
 
@@ -694,11 +738,20 @@
             }
 
             async function postJson(url, data) {
-                const response = await fetch(url, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
-                    body: JSON.stringify(data),
-                });
+                let response;
+                try {
+                    response = await NpOffline.fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
+                        body: JSON.stringify(data),
+                    }, 20000);
+                } catch (e) {
+                    // no internet: the caller saves it on this computer
+                    throw e;
+                }
+                if (response.status === 419 || response.status === 401) {
+                    throw new Error('You are logged out: the payment was not saved. Log in again and take the payment.');
+                }
                 const json = await response.json().catch(function () { return {}; });
                 if (!response.ok || json.status === 'error') {
                     const errors = json.errors ? Object.values(json.errors).flat().join(' ') : '';
@@ -728,9 +781,12 @@
                 });
                 const receipts = [];
                 const saved = [];
+                let offline = !NpOffline.isOnline();
                 try {
                     for (const month of Object.keys(byMonth).sort()) {
-                        const result = await postJson(bulkPayUrl, {
+                        const group = {
+                            month: month,
+                            items: byMonth[month].map(function (entry) { return entry.item; }),
                             payments: byMonth[month].map(function (entry) {
                                 const payment = {
                                     code: student.custom_id || code,
@@ -740,15 +796,30 @@
                                     mark_method: markMethod,
                                     payment_method: method,
                                     note: note,
+                                    // the same id online and offline: never saved twice
+                                    local_uuid: NpOffline.uuid(),
                                 };
                                 if (entry.optionId !== null && entry.optionId !== currentOptionId(entry.item)) {
                                     payment.fee_option_id = entry.optionId;
                                 }
                                 return payment;
                             }),
-                        });
-                        saved.push(label(month));
-                        if (result.data?.receipt) receipts.push(result.data.receipt);
+                        };
+
+                        if (!offline) {
+                            try {
+                                const result = await postJson(bulkPayUrl, { payments: group.payments });
+                                saved.push(label(month));
+                                if (result.data?.receipt) receipts.push(result.data.receipt);
+                                continue;
+                            } catch (e) {
+                                if (!e.offline) throw e;
+                                offline = true;   // the internet went: this month and the rest on this computer
+                            }
+                        }
+
+                        receipts.push(await NpOffline.savePayments(student, group, method));
+                        saved.push(label(month) + ' (offline)');
                     }
                 } catch (e) {
                     errorBox.textContent = (saved.length ? 'Saved: ' + saved.join(', ') + '. ' : '') + 'Not saved: ' + e.message;
