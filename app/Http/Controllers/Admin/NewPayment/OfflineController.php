@@ -47,6 +47,9 @@ class OfflineController extends Controller
             'online' => true,
             'logged_in' => auth()->check(),
             'pack_version' => auth()->check() ? ($this->pack->meta()['version'] ?? null) : null,
+            // offline payments the server could not save: the admin fixes them
+            'open_problems' => auth()->check() ? DB::table('offline_payment_conflicts')->where('status', 'open')->count() : 0,
+            'problems_url' => route('admin.payment-sync-problems.index'),
             'server_time' => now()->toIso8601String(),
         ])->header('Cache-Control', 'no-store');
     }

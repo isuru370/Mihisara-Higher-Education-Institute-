@@ -725,6 +725,14 @@ Route::middleware([
                 Route::delete('/payment-history/{payment}', 'destroy')->name('payment-history.destroy');
             });
 
+        // Payment Sync Problems: offline payments the server could not save
+        Route::controller(\App\Http\Controllers\Admin\Payment\OfflineSyncProblemController::class)
+            ->group(function () {
+                Route::get('/payment-sync-problems', 'index')->name('payment-sync-problems.index');
+                Route::post('/payment-sync-problems/{id}/pay-month', 'payMonth')->whereNumber('id')->name('payment-sync-problems.pay-month');
+                Route::post('/payment-sync-problems/{id}/close', 'close')->whereNumber('id')->name('payment-sync-problems.close');
+            });
+
 
 
         Route::resource(
