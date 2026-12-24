@@ -675,6 +675,7 @@ class PaymentService
      * Save ONE payment taken without internet (offline payments), with the
      * time the money was taken and the cashier who took it. The same
      * checks as a payment taken online (enrollment, fee, month not paid).
+     * No SMS is sent for it.
      *
      * Throws DuplicateLocalPayment when it is saved already, and
      * RuntimeException / InvalidArgumentException when it cannot be saved
@@ -712,8 +713,7 @@ class PaymentService
             ] + $data);
         });
 
-        $this->queueNotification($payment);
-
+        // no SMS for payments taken without internet (they arrive late)
         return $payment;
     }
 

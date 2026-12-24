@@ -10,6 +10,7 @@ use App\Http\Controllers\API\ClassScheduleController;
 use App\Http\Controllers\API\GradeController;
 use App\Http\Controllers\API\InstituteHallController;
 use App\Http\Controllers\API\MobileDashboardController;
+use App\Http\Controllers\Admin\NewPayment\OfflineController;
 use App\Http\Controllers\Admin\NewPayment\PaymentController as NewPaymentController;
 use App\Http\Controllers\API\NewAttendanceScanController;
 use App\Http\Controllers\API\Notification\NotificationController;
@@ -89,6 +90,24 @@ Route::middleware([
         ->group(function () {
             Route::post('/read', 'read')->name('api.new-payment.read');
             Route::post('/bulk-pay', 'bulkPay')->name('api.new-payment.bulk-pay');
+        });
+
+    /*
+    |--------------------------------------------------------------------------
+    | Offline payments (mobile app)
+    |--------------------------------------------------------------------------
+    | The same as the web payment screen: the copy of every active student
+    | (no phone numbers), what changed since, this phone's name (PH1) and
+    | the payments taken without internet.
+    */
+    Route::prefix('offline')
+        ->controller(OfflineController::class)
+        ->group(function () {
+            Route::get('/status', 'status')->name('api.offline.status');
+            Route::get('/pack', 'pack')->name('api.offline.pack');
+            Route::get('/changes', 'changes')->name('api.offline.changes');
+            Route::post('/device', 'registerDevice')->name('api.offline.device');
+            Route::post('/sync', 'sync')->name('api.offline.sync');
         });
 
     Route::post('/re-assign', [
