@@ -12,7 +12,7 @@
 
     const cfg = window.NP_OFFLINE || {};
     const DB_NAME = 'np-offline';
-    const LOOP_MS = 30000;          // check the internet every 30 s
+    const LOOP_MS = 10000;          // check the internet every 10 s (a drop is seen soon)
     const LOOP_OFFLINE_MS = 10000;  // ... every 10 s while it is down
     const FETCH_MS = 5000;          // a request slower than this: offline
     const STATE_KEY = 'np-offline-state';
@@ -619,6 +619,18 @@
         savePayments: savePayments,
         sync: sync,
         pending: function () { return state.pending; },
+        // a payment saved online: shown paid in the copy at once (not only
+        // after the next check), so the next scan shows it paid
+        markPaid: function (rows) {
+            return ready.then(function () {
+                if (!state.pack) return;
+                rows.forEach(function (r) {
+                    const cls = classOf(r.enrollment_id);
+                    if (cls) addPaid(cls, r.month, r.receipt, today());
+                });
+                return save();
+            }).catch(function () {});
+        },
         deviceDialog: deviceDialog,
         _state: state,
         _kv: kv,

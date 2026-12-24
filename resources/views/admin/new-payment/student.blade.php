@@ -351,63 +351,100 @@
 
             /* ---------------- load ---------------- */
 
+            /** The student from the server (throws e.offline without internet). */
+            async function readServer() {
+                const response = await NpOffline.fetch(readUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
+                    body: JSON.stringify({ code: code }),
+                });
+                const json = await response.json().catch(function () { return {}; });
+                if (response.status === 419 || response.status === 401) {
+                    throw new Error('You are logged out. Log in again, then scan the student again.');
+                }
+                if (!response.ok || json.status !== 'success') {
+                    throw new Error(json.message || 'Student not found.');
+                }
+                return json.data;
+            }
+
+            function showOfflineNote(show) {
+                const info = NpOffline.info();
+                document.getElementById('np-offline-time').textContent = info.savedAt
+                    ? new Date(info.savedAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+                    : '-';
+                document.getElementById('np-offline-note').classList.toggle('d-none', !show);
+            }
+
+            /** Show the student (the ticks of classes still there are kept). */
+            function show(data) {
+                const keep = ticked;
+                student = data.student || {};
+                classes = data.classes || [];
+                skipTo = {};
+                alsoNext = {};
+                ticked = {};
+                classes.forEach(function (item) {
+                    if (keep[item.enrollment_id]) ticked[item.enrollment_id] = true;
+                });
+
+                renderStudent();
+                renderRows();
+                document.getElementById('np-loading').classList.add('d-none');
+                document.getElementById('np-load-error').classList.add('d-none');
+                document.getElementById('np-page').classList.remove('d-none');
+            }
+
+            function showError(message) {
+                document.getElementById('np-loading').classList.add('d-none');
+                document.getElementById('np-page').classList.add('d-none');
+                const box = document.getElementById('np-load-error');
+                box.innerHTML = R.escapeHtml(message) + ' <a href="' + startUrl + '" class="alert-link ms-2">Back</a>';
+                box.classList.remove('d-none');
+            }
+
             /**
-             * The student: from the server, or without internet from this
-             * computer's offline copy.
+             * The student at once from this computer's copy, then the newest
+             * data from the server (the screen updates by itself). Without
+             * internet the copy stays, with a note.
              */
-            async function readStudent() {
-                try {
-                    const response = await NpOffline.fetch(readUrl, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
-                        body: JSON.stringify({ code: code }),
-                    });
-                    const json = await response.json().catch(function () { return {}; });
-                    if (response.status === 419 || response.status === 401) {
-                        throw new Error('You are logged out. Log in again, then scan the student again.');
-                    }
-                    if (!response.ok || json.status !== 'success') {
-                        throw new Error(json.message || 'Student not found.');
-                    }
-                    document.getElementById('np-offline-note').classList.add('d-none');
-                    return json.data;
-                } catch (e) {
-                    if (!e.offline) throw e;
-                    const data = await NpOffline.find(code);
-                    if (!data) {
-                        throw new Error('No internet, and student ' + code + ' is not in this computer\'s offline copy. '
-                            + 'Check the ID, or take this payment when the internet is back.');
-                    }
-                    const info = NpOffline.info();
-                    document.getElementById('np-offline-time').textContent = info.savedAt
-                        ? new Date(info.savedAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
-                        : '-';
-                    document.getElementById('np-offline-note').classList.remove('d-none');
-                    return data;
-                }
-            }
-
             async function load() {
+                const local = await NpOffline.find(code);
+                if (local) show(local);
+
                 try {
-                    const data = await readStudent();
-
-                    student = data.student || {};
-                    classes = data.classes || [];
-                    skipTo = {};
-                    alsoNext = {};
-                    ticked = {};
-
-                    renderStudent();
-                    renderRows();
-                    document.getElementById('np-loading').classList.add('d-none');
-                    document.getElementById('np-page').classList.remove('d-none');
+                    const data = await readServer();
+                    showOfflineNote(false);
+                    // the payment popup is open: its classes stay as they are
+                    // (the server checks the payment again when it is saved)
+                    if (document.getElementById('npConfirm').classList.contains('show')) {
+                        serverData = data;
+                        return;
+                    }
+                    show(data);
                 } catch (e) {
-                    document.getElementById('np-loading').classList.add('d-none');
-                    const box = document.getElementById('np-load-error');
-                    box.innerHTML = R.escapeHtml(e.message) + ' <a href="' + startUrl + '" class="alert-link ms-2">Back</a>';
-                    box.classList.remove('d-none');
+                    if (!e.offline) {
+                        showError(e.message);
+                        return;
+                    }
+                    if (!local) {
+                        showError('No internet, and student ' + code + ' is not in this computer\'s offline copy. '
+                            + 'Check the ID, or take this payment when the internet is back.');
+                        return;
+                    }
+                    showOfflineNote(true);
                 }
             }
+
+            // the server's data that came while the popup was open
+            let serverData = null;
+            document.getElementById('npConfirm').addEventListener('hidden.bs.modal', function () {
+                if (serverData) {
+                    const data = serverData;
+                    serverData = null;
+                    show(data);
+                }
+            });
 
             function renderStudent() {
                 document.getElementById('np-custom-id').textContent = student.custom_id || code;
@@ -811,6 +848,10 @@
                                 const result = await postJson(bulkPayUrl, { payments: group.payments });
                                 saved.push(label(month));
                                 if (result.data?.receipt) receipts.push(result.data.receipt);
+                                const savedRows = result.data?.payments || [];
+                                await NpOffline.markPaid(group.payments.map(function (p, i) {
+                                    return { enrollment_id: p.enrollment_id, month: month, receipt: (savedRows[i] || {}).receipt_number || '' };
+                                }));
                                 continue;
                             } catch (e) {
                                 if (!e.offline) throw e;
