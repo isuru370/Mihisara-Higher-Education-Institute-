@@ -29,6 +29,13 @@ class Kernel extends ConsoleKernel
         $schedule->command('backup:database')
             ->dailyAt('20:00')
             ->timezone('Asia/Colombo');
+
+        // Offline payments: the copy of the payment screen the computers
+        // download (payments in between come with the "changes" call)
+        $schedule->command('offline:payment-pack')
+            ->everyTenMinutes()
+            ->withoutOverlapping(30)
+            ->runInBackground();
     }
 
     /**

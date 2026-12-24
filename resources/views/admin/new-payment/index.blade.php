@@ -54,6 +54,7 @@
 
 @push('scripts')
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    @include('admin.new-payment.offline-js')
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const readUrl = @json(route('admin.new-payment.read'));
@@ -89,14 +90,30 @@
                 warning.classList.add('d-none');
 
                 try {
-                    const response = await fetch(readUrl, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
-                        body: JSON.stringify({ code: code }),
-                    });
-                    const json = await response.json().catch(function () { return {}; });
+                    let found = true;
+                    try {
+                        const response = await NpOffline.fetch(readUrl, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
+                            body: JSON.stringify({ code: code }),
+                        });
+                        const json = await response.json().catch(function () { return {}; });
+                        if (response.status === 419 || response.status === 401) {
+                            showWarning('You are logged out', 'Log in again, then scan the student again.');
+                            return;
+                        }
+                        found = response.ok && json.status === 'success';
+                    } catch (e) {
+                        if (!e.offline) throw e;
+                        // no internet: the student from this computer's offline copy
+                        if (!(await NpOffline.find(code))) {
+                            showWarning('No internet, and ' + code + ' is not in the offline copy',
+                                'Check the ID. A student registered after the copy was made can be paid when the internet is back.');
+                            return;
+                        }
+                    }
 
-                    if (!response.ok || json.status !== 'success') {
+                    if (!found) {
                         showWarning('Student not found: ' + code, 'Check the ID and scan or type it again.');
                         return;
                     }

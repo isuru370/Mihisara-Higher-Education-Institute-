@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Http\Controllers\Admin\NewPayment;
+
+use App\Http\Controllers\Controller;
+use App\Services\Offline\OfflinePaymentPack;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Offline payments: the browser keeps a copy of the payment screen and
+ * of every active student (no phone numbers), so the cashier can go on
+ * when the internet is down.
+ */
+class OfflineController extends Controller
+{
+    public function __construct(protected OfflinePaymentPack $pack)
+    {
+    }
+
+    /**
+     * The service worker (public: it has no data). It keeps the payment
+     * pages and their CSS / JS so they open without internet.
+     */
+    public function serviceWorker(): Response
+    {
+        return response()
+            ->view('admin.new-payment.offline-sw')
+            ->header('Content-Type', 'application/javascript; charset=utf-8')
+            ->header('Cache-Control', 'no-cache')
+            ->header('Service-Worker-Allowed', rtrim(parse_url(route('admin.new-payment.index'), PHP_URL_PATH), '/'));
+    }
+
+    /**
+     * Public: is the server reachable, is this browser still logged in,
+     * and which copy is the newest.
+     */
+    public function ping(): JsonResponse
+    {
+        return response()->json([
+            'online' => true,
+            'logged_in' => auth()->check(),
+            'pack_version' => auth()->check() ? ($this->pack->meta()['version'] ?? null) : null,
+            'server_time' => now()->toIso8601String(),
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    /** A fresh CSRF token (the page may have been open for hours). */
+    public function token(): JsonResponse
+    {
+        return response()->json(['token' => csrf_token()])->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * The copy (gzip). Not built yet: built now (the first time only;
+     * after that the scheduler keeps it fresh).
+     */
+    public function pack(Request $request): Response
+    {
+        $meta = $this->pack->meta();
+
+        if (!$meta || !File::exists($this->pack->path())) {
+            $meta = Cache::lock('offline-payment-pack-build', 300)->block(120, fn () => $this->pack->meta() ?? $this->pack->build());
+        }
+
+        $etag = '"' . md5($meta['version']) . '"';
+
+        if ($request->header('If-None-Match') === $etag) {
+            return response('', 304)->header('ETag', $etag);
+        }
+
+        return response(File::get($this->pack->path()), 200, [
+            'Content-Type' => 'application/json',
+            'Content-Encoding' => 'gzip',
+            'Cache-Control' => 'no-store',
+            'ETag' => $etag,
+            'X-Pack-Version' => $meta['version'],
+        ]);
+    }
+
+    /** Months paid / payments deleted since a time (applied to the copy). */
+    public function changes(Request $request): JsonResponse
+    {
+        $validated = $request->validate(['since' => ['required', 'date']]);
+
+        return response()->json([
+            'status' => 'success',
+            'server_time' => now()->format('Y-m-d\TH:i:s.uP'),
+            'data' => $this->pack->changes($validated['since']),
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * Give this computer its name for offline receipts ("PC1"). A name
+     * another computer has is refused, so receipt numbers never clash.
+     */
+    public function registerDevice(Request $request): JsonResponse
+    {
+        $request->merge(['code' => strtoupper(trim((string) $request->input('code')))]);
+
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'max:12', 'regex:/^[A-Z0-9]+$/'],
+            'claim' => ['nullable', 'string', 'max:64'],
+        ], [
+            'code.regex' => 'Use only letters and numbers, for example PC1.',
+        ]);
+
+        $existing = DB::table('offline_devices')->where('code', $validated['code'])->first();
+
+        // the same computer asking again (it keeps its claim key): fine
+        $claim = $validated['claim'] ?? null;
+        if ($existing && (!$claim || !hash_equals((string) $existing->claim_key, $claim))) {
+            return response()->json([
+                'status' => 'error',
+                'message' => $validated['code'] . ' is already used by another computer. Choose another name, for example PC2.',
+            ], 422);
+        }
+
+        $values = [
+            'user_id' => auth()->id(),
+            'user_agent' => substr((string) $request->userAgent(), 0, 255),
+            'last_seen_at' => now(),
+            'updated_at' => now(),
+        ];
+
+        if ($existing) {
+            DB::table('offline_devices')->where('id', $existing->id)->update($values);
+        } else {
+            DB::table('offline_devices')->insert($values + [
+                'code' => $validated['code'],
+                'claim_key' => $claim,
+                'created_at' => now(),
+            ]);
+        }
+
+        return response()->json(['status' => 'success', 'code' => $validated['code']]);
+    }
+}
