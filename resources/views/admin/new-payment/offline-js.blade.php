@@ -10,6 +10,7 @@
         changesUrl: @json(route('admin.new-payment.offline.changes')),
         tokenUrl: @json(route('admin.new-payment.offline.token')),
         deviceUrl: @json(route('admin.new-payment.offline.device')),
+        syncUrl: @json(route('admin.new-payment.offline.sync')),
     };
 </script>
 <script src="{{ asset('js/np-offline.js') }}?v={{ @filemtime(public_path('js/np-offline.js')) }}"></script>

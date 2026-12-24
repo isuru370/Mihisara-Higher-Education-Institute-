@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\NewPayment;
 
 use App\Http\Controllers\Controller;
 use App\Services\Offline\OfflinePaymentPack;
+use App\Services\Offline\OfflinePaymentSync;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -93,6 +94,38 @@ class OfflineController extends Controller
             'server_time' => now()->format('Y-m-d\TH:i:s.uP'),
             'data' => $this->pack->changes($validated['since']),
         ])->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * Payments taken without internet, sent when it is back. Each one is
+     * saved, or (the month was paid on another computer, ...) kept as a
+     * sync problem for the admin. The answer says which, per payment.
+     */
+    public function sync(Request $request, OfflinePaymentSync $sync): JsonResponse
+    {
+        $validated = $request->validate([
+            'items' => ['required', 'array', 'min:1', 'max:50'],
+            'items.*.id' => ['required', 'string', 'max:64'],
+            'items.*.device' => ['nullable', 'string', 'max:12'],
+            'items.*.paid_at' => ['required', 'date'],
+            'items.*.user_id' => ['nullable', 'integer'],
+            'items.*.payments' => ['required', 'array', 'min:1'],
+            'items.*.payments.*.local_uuid' => ['required', 'uuid'],
+            'items.*.payments.*.offline_receipt_no' => ['required', 'string', 'max:30'],
+            'items.*.payments.*.code' => ['required', 'string', 'max:100'],
+            'items.*.payments.*.enrollment_id' => ['required', 'integer', 'min:1'],
+            'items.*.payments.*.amount' => ['required', 'numeric', 'gt:0'],
+            'items.*.payments.*.payment_month' => ['required', 'date'],
+            'items.*.payments.*.mark_method' => ['required', 'in:qr_mobile,qr_web,manual_mobile,manual_web'],
+            'items.*.payments.*.payment_method' => ['nullable', 'in:cash,card,bank_transfer,online,cheque,other'],
+            'items.*.payments.*.note' => ['nullable', 'string'],
+            'items.*.payments.*.fee_option_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        return response()->json([
+            'status' => 'success',
+            'results' => $sync->sync($validated['items']),
+        ]);
     }
 
     /**

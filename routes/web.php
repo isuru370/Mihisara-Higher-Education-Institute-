@@ -397,6 +397,7 @@ Route::middleware([
                 Route::get('/changes', 'changes')->name('changes');
                 Route::get('/token', 'token')->name('token');
                 Route::post('/device', 'registerDevice')->name('device');
+                Route::post('/sync', 'sync')->name('sync');
             });
 
 
