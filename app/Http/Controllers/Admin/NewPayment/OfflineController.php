@@ -54,6 +54,21 @@ class OfflineController extends Controller
         ])->header('Cache-Control', 'no-store');
     }
 
+    /**
+     * The app's check (logged in with its token): the newest copy, the
+     * open sync problems and the server time.
+     */
+    public function status(): JsonResponse
+    {
+        return response()->json([
+            'online' => true,
+            'logged_in' => true,
+            'pack_version' => $this->pack->meta()['version'] ?? null,
+            'open_problems' => DB::table('offline_payment_conflicts')->where('status', 'open')->count(),
+            'server_time' => now()->toIso8601String(),
+        ])->header('Cache-Control', 'no-store');
+    }
+
     /** A fresh CSRF token (the page may have been open for hours). */
     public function token(): JsonResponse
     {
