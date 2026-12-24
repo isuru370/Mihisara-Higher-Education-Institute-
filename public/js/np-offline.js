@@ -372,7 +372,7 @@
             items.forEach(function (item) {
                 const left = item.payments.filter(function (p) {
                     const res = results[p.local_uuid];
-                    if (res && res.status === 'conflict') state.problems += 1;
+                    if (res && res.status === 'conflict') state.problems += 1;   // the next check gives the real number
                     return !res || res.status === 'retry';
                 });
                 chain = chain.then(function () {
@@ -381,7 +381,7 @@
                     return queue.put(item);
                 });
             });
-            return chain.then(function () { return kv.set('problems', state.problems); });
+            return chain;
         });
     }
 
@@ -396,6 +396,8 @@
             .then(function (ping) {
                 state.loggedIn = !!ping.logged_in;
                 if (!state.loggedIn) return;
+                state.problems = Number(ping.open_problems || 0);
+                state.problemsUrl = ping.problems_url;
                 // waiting payments first: the copy then shows them as paid
                 return sync().then(function () {
                     if (!state.pack || state.pack.meta.version !== ping.pack_version) return downloadPack();
@@ -503,8 +505,8 @@
               + (state.syncing ? 'Sending ' : '') + state.pending + ' payment' + (state.pending === 1 ? '' : 's') + ' not sent yet</span>'
             : '';
         const problems = state.problems
-            ? '<span style="background:#fef3c7;color:#92400e;border-radius:999px;padding:1px 9px" title="Sent, but not saved (for example the month was paid on another computer). The admin sees them in Payment Sync Problems.">'
-              + state.problems + ' for the admin</span>'
+            ? '<a href="' + (state.problemsUrl || '#') + '" style="background:#fef3c7;color:#92400e;border-radius:999px;padding:1px 9px;text-decoration:none" title="Taken without internet but not saved (for example the month was paid on another computer). Open Payment Sync Problems.">'
+              + state.problems + ' sync problem' + (state.problems === 1 ? '' : 's') + '</a>'
             : '';
 
         if (!state.online) {
@@ -525,10 +527,9 @@
 
     /* ---------------- start ---------------- */
 
-    const ready = Promise.all([kv.get('pack'), kv.get('device'), kv.get('problems')]).then(function (values) {
+    const ready = Promise.all([kv.get('pack'), kv.get('device')]).then(function (values) {
         state.pack = values[0] || null;
         state.device = values[1] || null;
-        state.problems = Number(values[2] || 0);
 
         // another cashier logged in on this computer: not their copy
         if (state.pack && cfg.userId && state.pack.user && state.pack.user !== cfg.userId) {
