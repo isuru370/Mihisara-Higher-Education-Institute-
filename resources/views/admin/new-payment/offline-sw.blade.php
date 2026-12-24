@@ -3,7 +3,7 @@
  * this browser, so they open when the internet is down. Data (students,
  * payments) is not kept here: the page keeps it (np-offline.js).
  */
-const VERSION = 'np-offline-v1';
+const VERSION = 'np-offline-v2';
 const PAGES = 'np-pages-' + VERSION;
 const ASSETS = 'np-assets-' + VERSION;
 const BASE = @json(rtrim(parse_url(route('admin.new-payment.index'), PHP_URL_PATH), '/'));
@@ -13,12 +13,40 @@ const SHELL = BASE + '/student/__offline__';
 const LOGIN = '/login';
 // CDN files of the payment pages (Bootstrap, icons, fonts, QR scanner)
 const CDN = ['cdn.jsdelivr.net', 'unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+// kept at once when the service worker starts: the first page was loaded
+// before it, so these did not pass through it
+const CDN_FILES = [
+    'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css',
+    'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js',
+    'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css',
+    'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js',
+];
+
+function isCdn(url) {
+    return CDN.indexOf(new URL(url).hostname) !== -1;
+}
+
+/** Keep these files (the page sends the CSS / JS / fonts it loaded). */
+function keep(urls) {
+    return caches.open(ASSETS).then(function (cache) {
+        return Promise.all(urls.map(function (url) {
+            return cache.match(url, { ignoreVary: true }).then(function (hit) {
+                if (hit) return;
+                const request = new Request(url, { mode: isCdn(url) ? 'no-cors' : 'same-origin', credentials: isCdn(url) ? 'omit' : 'same-origin' });
+                return fetch(request).then(function (response) {
+                    if (response.ok || response.type === 'opaque') return cache.put(url, response);
+                }).catch(function () {});
+            });
+        }));
+    });
+}
 
 self.addEventListener('install', function (event) {
     event.waitUntil(
         caches.open(PAGES)
             .then(function (cache) { return cache.add(new Request(INDEX, { credentials: 'same-origin' })); })
             .catch(function () {})
+            .then(function () { return keep(CDN_FILES); })
             .then(function () { return self.skipWaiting(); })
     );
 });
@@ -48,6 +76,17 @@ function withTimeout(promise, ms) {
         promise.then(function (r) { clearTimeout(timer); resolve(r); }, function (e) { clearTimeout(timer); reject(e); });
     });
 }
+
+self.addEventListener('message', function (event) {
+    if (event.data && event.data.type === 'np-keep' && Array.isArray(event.data.urls)) {
+        event.waitUntil(keep(event.data.urls.filter(function (u) {
+            try {
+                const url = new URL(u);
+                return isCdn(u) || (url.origin === self.location.origin && /\.(css|js|woff2?|ttf)$/i.test(url.pathname));
+            } catch (e) { return false; }
+        })));
+    }
+});
 
 self.addEventListener('fetch', function (event) {
     const request = event.request;
@@ -92,7 +131,7 @@ self.addEventListener('fetch', function (event) {
     if (sameOriginAsset || cdnAsset) {
         event.respondWith(
             caches.open(ASSETS).then(function (cache) {
-                return cache.match(request).then(function (hit) {
+                return cache.match(request, { ignoreVary: true }).then(function (hit) {
                     const fresh = fetch(request).then(function (response) {
                         if (response.ok || response.type === 'opaque') cache.put(request, response.clone());
                         return response;
