@@ -90,8 +90,10 @@
                 warning.classList.add('d-none');
 
                 try {
-                    let found = true;
-                    try {
+                    // in this computer's copy: open the student at once (the
+                    // student page reads the newest data from the server)
+                    let found = !!(await NpOffline.find(code));
+                    if (!found) try {
                         const response = await NpOffline.fetch(readUrl, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
