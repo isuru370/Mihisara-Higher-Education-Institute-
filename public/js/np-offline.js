@@ -547,6 +547,20 @@
 
     if ('serviceWorker' in navigator && cfg.swUrl) {
         navigator.serviceWorker.register(cfg.swUrl, { scope: cfg.swScope }).catch(function () {});
+
+        // the CSS / JS / fonts this page loaded (Bootstrap, icons, ...): kept
+        // for when the internet is down. The first page loads them before
+        // the service worker starts, so they are sent to it.
+        navigator.serviceWorker.ready.then(function (registration) {
+            const send = function () {
+                const urls = performance.getEntriesByType('resource')
+                    .map(function (e) { return e.name; })
+                    .filter(function (u) { return /^https?:/.test(u); });
+                if (registration.active && urls.length) registration.active.postMessage({ type: 'np-keep', urls: urls });
+            };
+            if (document.readyState === 'complete') setTimeout(send, 1000);
+            else window.addEventListener('load', function () { setTimeout(send, 1000); });
+        }).catch(function () {});
     }
     if (navigator.storage && navigator.storage.persist) {
         navigator.storage.persist().catch(function () {});
