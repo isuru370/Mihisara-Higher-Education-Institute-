@@ -25,6 +25,12 @@
 
         <div id="np-load-error" class="alert alert-danger d-none" data-persist-alert="true"></div>
 
+        {{-- no internet: the student comes from this computer's offline copy --}}
+        <div id="np-offline-note" class="alert alert-warning fw-semibold d-none" data-persist-alert="true">
+            <i class="bi bi-wifi-off me-1"></i>No internet. This student comes from this computer's offline copy
+            (<span id="np-offline-time">-</span>). Payments taken by other computers after that are not shown.
+        </div>
+
         <div id="np-page" class="d-none">
             {{-- STUDENT --}}
             <div class="np-card np-student mb-4">
@@ -219,11 +225,15 @@
 
 @push('scripts')
     @include('admin.new-payment.receipt-js')
+    @include('admin.new-payment.offline-js')
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const R = window.NpReceipt;
-            const code = @json($code);
-            const markMethod = @json($markMethod);
+            // from the URL: without internet this page is the kept copy of
+            // another student's page, so the code in it is not this one
+            const urlCode = decodeURIComponent((window.location.pathname.split('/student/')[1] || '').replace(/\/+$/, ''));
+            const code = urlCode && urlCode !== '__offline__' ? urlCode : @json($code);
+            const markMethod = new URLSearchParams(window.location.search).get('m') === 'qr_web' ? 'qr_web' : 'manual_web';
             const readUrl = @json(route('admin.new-payment.read'));
             const bulkPayUrl = @json(route('admin.new-payment.bulk-pay'));
             const startUrl = @json(route('admin.new-payment.index'));
@@ -337,20 +347,48 @@
 
             /* ---------------- load ---------------- */
 
-            async function load() {
+            /**
+             * The student: from the server, or without internet from this
+             * computer's offline copy.
+             */
+            async function readStudent() {
                 try {
-                    const response = await fetch(readUrl, {
+                    const response = await NpOffline.fetch(readUrl, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
                         body: JSON.stringify({ code: code }),
                     });
                     const json = await response.json().catch(function () { return {}; });
+                    if (response.status === 419 || response.status === 401) {
+                        throw new Error('You are logged out. Log in again, then scan the student again.');
+                    }
                     if (!response.ok || json.status !== 'success') {
                         throw new Error(json.message || 'Student not found.');
                     }
+                    document.getElementById('np-offline-note').classList.add('d-none');
+                    return json.data;
+                } catch (e) {
+                    if (!e.offline) throw e;
+                    const data = await NpOffline.find(code);
+                    if (!data) {
+                        throw new Error('No internet, and student ' + code + ' is not in this computer\'s offline copy. '
+                            + 'Check the ID, or take this payment when the internet is back.');
+                    }
+                    const info = NpOffline.info();
+                    document.getElementById('np-offline-time').textContent = info.savedAt
+                        ? new Date(info.savedAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+                        : '-';
+                    document.getElementById('np-offline-note').classList.remove('d-none');
+                    return data;
+                }
+            }
 
-                    student = json.data.student || {};
-                    classes = json.data.classes || [];
+            async function load() {
+                try {
+                    const data = await readStudent();
+
+                    student = data.student || {};
+                    classes = data.classes || [];
                     skipTo = {};
                     alsoNext = {};
                     ticked = {};
@@ -694,11 +732,19 @@
             }
 
             async function postJson(url, data) {
-                const response = await fetch(url, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
-                    body: JSON.stringify(data),
-                });
+                let response;
+                try {
+                    response = await NpOffline.fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
+                        body: JSON.stringify(data),
+                    }, 20000);
+                } catch (e) {
+                    throw new Error(e.offline ? 'No internet: the payment was not saved. Try again when the internet is back.' : e.message);
+                }
+                if (response.status === 419 || response.status === 401) {
+                    throw new Error('You are logged out: the payment was not saved. Log in again and take the payment.');
+                }
                 const json = await response.json().catch(function () { return {}; });
                 if (!response.ok || json.status === 'error') {
                     const errors = json.errors ? Object.values(json.errors).flat().join(' ') : '';

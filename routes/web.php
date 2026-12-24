@@ -34,6 +34,7 @@ use App\Http\Controllers\Admin\LogController;
 use App\Http\Controllers\Admin\MonthlyReportController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\ReceiptController;
+use App\Http\Controllers\Admin\NewPayment\OfflineController;
 use App\Http\Controllers\Admin\NewPayment\PaymentController;
 use App\Http\Controllers\Admin\StudentCardController;
 use App\Http\Controllers\Admin\StudentCardRegistrationController;
@@ -67,6 +68,13 @@ Route::get('/', function () {
     return view('welcome');
 })->name('welcome');
 
+
+// Offline payments (public, no data): the service worker that keeps the
+// payment pages for when the internet is down, and the "are we online" check
+Route::get('/admin/new-payment/offline-sw.js', [OfflineController::class, 'serviceWorker'])
+    ->name('offline.sw');
+Route::get('/offline/ping', [OfflineController::class, 'ping'])
+    ->name('offline.ping');
 
 Route::get('/contact_administrator', function () {
     return view('contact_administrator');
@@ -376,6 +384,19 @@ Route::middleware([
 
                 Route::post('/bulk-pay', 'bulkPay')
                     ->name('bulk-pay');
+            });
+
+        // Offline payments: the copy of every active student for this
+        // computer, what changed since, and this computer's receipt name
+        Route::prefix('new-payment/offline')
+            ->name('new-payment.offline.')
+            ->middleware('role:ADMIN,USER')
+            ->controller(OfflineController::class)
+            ->group(function () {
+                Route::get('/pack', 'pack')->name('pack');
+                Route::get('/changes', 'changes')->name('changes');
+                Route::get('/token', 'token')->name('token');
+                Route::post('/device', 'registerDevice')->name('device');
             });
 
 

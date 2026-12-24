@@ -43,6 +43,15 @@ class PaymentService
             );
         }
 
+        return $this->readStudent($student);
+    }
+
+    /**
+     * The same as read(), for a student already found (the offline copy
+     * of the payment screen builds it for every active student).
+     */
+    public function readStudent(\App\Models\Student $student): array
+    {
         $enrollments = $this->studentFinder
             ->getActiveEnrollments($student);
 
