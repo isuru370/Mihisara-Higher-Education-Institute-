@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\Offline\OfflinePaymentPack;
 use App\Services\Offline\OfflineAttendanceSync;
 use App\Services\Offline\OfflinePaymentSync;
+use App\Services\Offline\OfflineRegistrationSync;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -132,7 +133,11 @@ class OfflineController extends Controller
             'items.*.payments.*.local_uuid' => ['required', 'uuid'],
             'items.*.payments.*.offline_receipt_no' => ['required', 'string', 'max:30'],
             'items.*.payments.*.code' => ['required', 'string', 'max:100'],
-            'items.*.payments.*.enrollment_id' => ['required', 'integer', 'min:1'],
+            // a class added offline has no enrollment id yet (0 or less):
+            // it is found by the class and category
+            'items.*.payments.*.enrollment_id' => ['required', 'integer'],
+            'items.*.payments.*.student_class_id' => ['nullable', 'integer', 'min:1'],
+            'items.*.payments.*.class_category_fee_id' => ['nullable', 'integer', 'min:1'],
             'items.*.payments.*.amount' => ['required', 'numeric', 'gt:0'],
             'items.*.payments.*.payment_month' => ['required', 'date'],
             'items.*.payments.*.mark_method' => ['required', 'in:qr_mobile,qr_web,manual_mobile,manual_web'],
@@ -167,6 +172,61 @@ class OfflineController extends Controller
         return response()->json([
             'status' => 'success',
             'results' => $sync->sync($validated['items']),
+        ]);
+    }
+
+    /**
+     * A student registered on a phone without internet (with the photo
+     * taken offline, multipart "photo"). Saved once; before its classes
+     * and payments.
+     */
+    public function syncRegistration(Request $request, OfflineRegistrationSync $sync): JsonResponse
+    {
+        $validated = $request->validate([
+            'local_uuid' => ['required', 'uuid'],
+            'card_qr_code' => ['required', 'string', 'max:150'],
+            'initial_name' => ['required', 'string', 'max:100'],
+            'guardian_mobile' => ['required', 'string', 'max:20'],
+            'grade_id' => ['required', 'integer', 'exists:grades,id'],
+            'gender' => ['required', 'in:male,female,other'],
+            'admission_id' => ['nullable', 'integer'],
+            'admission_receipt_no' => ['nullable', 'string', 'max:30'],
+            'registered_at' => ['required', 'date'],
+            'user_id' => ['nullable', 'integer'],
+            'device' => ['nullable', 'string', 'max:12'],
+            'photo' => ['nullable', 'image', 'max:8192'],
+        ]);
+
+        return response()->json([
+            'status' => 'success',
+            'result' => $sync->register($validated, $request->file('photo')),
+        ]);
+    }
+
+    /** Students added to classes on a phone without internet. */
+    public function syncEnrollments(Request $request, OfflineRegistrationSync $sync): JsonResponse
+    {
+        $validated = $request->validate([
+            'items' => ['required', 'array', 'min:1', 'max:100'],
+            'items.*.local_uuid' => ['required', 'uuid'],
+            'items.*.code' => ['required', 'string', 'max:150'],
+            'items.*.student_class_id' => ['required', 'integer', 'min:1'],
+            'items.*.class_category_fee_id' => ['required', 'integer', 'min:1'],
+            'items.*.class_category_fee_option_id' => ['nullable', 'integer', 'min:1'],
+            'items.*.is_free_card' => ['nullable', 'boolean'],
+            'items.*.custom_fee' => ['nullable', 'numeric', 'min:0'],
+            'items.*.custom_fee_reason' => ['nullable', 'string', 'max:255'],
+            'items.*.discount_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'items.*.discount_reason' => ['nullable', 'string', 'max:255'],
+            'items.*.note' => ['nullable', 'string'],
+            'items.*.enrolled_at' => ['required', 'date'],
+            'items.*.user_id' => ['nullable', 'integer'],
+            'items.*.device' => ['nullable', 'string', 'max:12'],
+        ]);
+
+        return response()->json([
+            'status' => 'success',
+            'results' => $sync->enroll($validated['items']),
         ]);
     }
 

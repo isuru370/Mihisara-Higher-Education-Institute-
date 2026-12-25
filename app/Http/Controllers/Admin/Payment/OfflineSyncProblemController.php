@@ -55,7 +55,7 @@ class OfflineSyncProblemController extends Controller
         ]);
 
         $conflict = $this->open($id);
-        abort_if(($conflict->type ?? 'payment') !== 'payment', 422, 'This is attendance, not a payment.');
+        abort_if(($conflict->type ?? 'payment') !== 'payment', 422, 'This is not a payment.');
         $row = json_decode($conflict->payload, true) ?: [];
         $row['payment_month'] = $validated['month'] . '-01';
         // a new id: the first one was never saved

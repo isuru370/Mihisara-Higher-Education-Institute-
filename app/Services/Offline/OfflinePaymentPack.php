@@ -94,6 +94,9 @@ class OfflinePaymentPack
             // is marked already (both also come with changes())
             'schedules' => $this->schedules(),
             'attended' => (object) $this->attended(),
+            // offline registration: what the register and add-class screens
+            // read online, and the cards not given yet
+            'register' => $this->registerData(),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         File::ensureDirectoryExists(dirname($this->path()));
@@ -145,6 +148,14 @@ class OfflinePaymentPack
             // the whole list each time (small): a class cancelled or moved
             // is seen at once
             'schedules' => $this->schedules(),
+            // cards given since (on another device): not offered offline
+            'cards_used' => DB::table('student_cards')
+                ->where('status', '!=', 'available')
+                ->where('updated_at', '>=', $since)
+                ->limit(5000)
+                ->pluck('qr_code')
+                ->map(fn ($q) => strtoupper((string) $q))
+                ->all(),
             'attended' => DB::table('student_attendances')
                 ->whereNull('deleted_at')
                 ->where('created_at', '>=', $since)
@@ -196,6 +207,36 @@ class OfflinePaymentPack
                 ],
             ])
             ->all();
+    }
+
+    /**
+     * For registering without internet: grades, admissions, the classes
+     * of each grade (the add-class screen's data), and the cards not
+     * given yet.
+     */
+    public function registerData(): array
+    {
+        $grades = \App\Models\Grade::query()->where('is_active', true)->orderBy('id', 'desc')->get(['id', 'grade_name']);
+
+        $classes = [];
+        foreach ($grades as $grade) {
+            try {
+                $classes[(string) $grade->id] = app(\App\Http\Controllers\API\StudentClassController::class)
+                    ->fetchStudentClass((int) $grade->id)
+                    ->getData(true);
+            } catch (\Throwable $e) {
+                Log::warning('Offline pack: classes of a grade left out', ['grade_id' => $grade->id, 'error' => $e->getMessage()]);
+            }
+        }
+
+        return [
+            'grades' => $grades->map(fn ($g) => ['id' => $g->id, 'grade_name' => $g->grade_name])->all(),
+            'admissions' => DB::table('admissions')->where('is_active', true)->orderBy('name')->get(['id', 'name', 'amount'])
+                ->map(fn ($a) => ['id' => (int) $a->id, 'name' => $a->name, 'amount' => (float) $a->amount])->all(),
+            'classes_by_grade' => (object) $classes,
+            'cards' => DB::table('student_cards')->where('status', 'available')->whereNull('student_id')
+                ->orderBy('qr_code')->pluck('qr_code')->map(fn ($q) => strtoupper((string) $q))->all(),
+        ];
     }
 
     /** student_id => [class_schedule_id, ...] marked today. */
