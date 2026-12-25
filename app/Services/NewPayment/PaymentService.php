@@ -698,6 +698,16 @@ class PaymentService
             throw new \RuntimeException('Student ' . $data['code'] . ' was not found.');
         }
 
+        // a class added offline (no enrollment id on the phone): found by
+        // the class and category, after the enrollment was saved
+        if ((int) $data['enrollment_id'] <= 0 && !empty($data['student_class_id']) && !empty($data['class_category_fee_id'])) {
+            $data['enrollment_id'] = (int) \App\Models\StudentClassEnrollment::query()
+                ->where('student_id', $student->id)
+                ->where('student_class_id', $data['student_class_id'])
+                ->where('class_category_fee_id', $data['class_category_fee_id'])
+                ->value('id');
+        }
+
         $payment = DB::transaction(function () use ($data, $paidAt, $userId, $student) {
             $enrollment = $this->studentFinder->findEnrollment($student, (int) $data['enrollment_id']);
 

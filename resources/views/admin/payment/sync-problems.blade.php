@@ -52,6 +52,10 @@
                                 <td class="fw-bold text-nowrap">
                                     @if (($row->type ?? 'payment') === 'attendance')
                                         <span class="badge bg-info text-dark">Attendance</span>
+                                    @elseif (($row->type ?? 'payment') === 'register')
+                                        <span class="badge bg-primary">Registration</span>
+                                    @elseif (($row->type ?? 'payment') === 'enroll')
+                                        <span class="badge bg-secondary">Add to class</span>
                                     @else
                                         {{ $row->offline_receipt_no ?: '-' }}
                                     @endif
@@ -65,7 +69,7 @@
                                     <small class="text-muted">{{ $row->payment_month ? \Illuminate\Support\Carbon::parse($row->payment_month)->format(($row->type ?? 'payment') === 'attendance' ? 'd M Y' : 'M Y') : '-' }}</small>
                                 </td>
                                 <td class="text-end fw-bold text-nowrap">
-                                    {{ ($row->type ?? 'payment') === 'attendance' ? '-' : 'Rs. ' . number_format($row->amount, 2) }}
+                                    {{ ($row->type ?? 'payment') !== 'payment' ? '-' : 'Rs. ' . number_format($row->amount, 2) }}
                                     <div class="small text-muted fw-normal">{{ $methods[$row->payment_method] ?? $row->payment_method }}</div>
                                 </td>
                                 <td class="sp-reason">
@@ -81,7 +85,7 @@
                                             @php
                                                 $next = $row->payment_month ? \Illuminate\Support\Carbon::parse($row->payment_month)->addMonth()->format('Y-m') : now()->format('Y-m');
                                             @endphp
-                                            @if (($row->type ?? 'payment') !== 'attendance')
+                                            @if (($row->type ?? 'payment') === 'payment')
                                             <button type="button" class="btn btn-sm btn-primary" data-pay="{{ $row->id }}" data-month="{{ $next }}"
                                                 data-label="{{ $row->offline_receipt_no }} · {{ $row->student_custom_id }} · {{ $row->class_name }} · Rs. {{ number_format($row->amount, 2) }}">
                                                 <i class="bi bi-calendar-plus me-1"></i>Pay another month
