@@ -14,8 +14,8 @@
             <div>
                 <h4 class="fw-bold mb-0">Payment Sync Problems</h4>
                 <small class="text-muted">
-                    Payments taken without internet that could not be saved when the internet came back.
-                    The money was taken: pay another month with it, or mark it given back.
+                    Payments and attendance taken without internet that could not be saved when the internet came back.
+                    A payment: pay another month with the money, or mark it given back. Attendance: mark it done.
                 </small>
             </div>
             <div class="btn-group">
@@ -49,17 +49,23 @@
                                     <div class="fw-semibold">{{ \Illuminate\Support\Carbon::parse($row->paid_at)->format('d M Y, H:i') }}</div>
                                     <small class="text-muted">{{ $row->cashier ?: '-' }}{{ $row->device ? ' · ' . $row->device : '' }}</small>
                                 </td>
-                                <td class="fw-bold text-nowrap">{{ $row->offline_receipt_no ?: '-' }}</td>
+                                <td class="fw-bold text-nowrap">
+                                    @if (($row->type ?? 'payment') === 'attendance')
+                                        <span class="badge bg-info text-dark">Attendance</span>
+                                    @else
+                                        {{ $row->offline_receipt_no ?: '-' }}
+                                    @endif
+                                </td>
                                 <td>
                                     <div class="fw-semibold">{{ $row->student_custom_id }}</div>
                                     <small class="text-muted">{{ $row->student_name ?: '-' }}</small>
                                 </td>
                                 <td>
                                     <div class="fw-semibold">{{ $row->class_name ?: '-' }}</div>
-                                    <small class="text-muted">{{ $row->payment_month ? \Illuminate\Support\Carbon::parse($row->payment_month)->format('M Y') : '-' }}</small>
+                                    <small class="text-muted">{{ $row->payment_month ? \Illuminate\Support\Carbon::parse($row->payment_month)->format(($row->type ?? 'payment') === 'attendance' ? 'd M Y' : 'M Y') : '-' }}</small>
                                 </td>
                                 <td class="text-end fw-bold text-nowrap">
-                                    Rs. {{ number_format($row->amount, 2) }}
+                                    {{ ($row->type ?? 'payment') === 'attendance' ? '-' : 'Rs. ' . number_format($row->amount, 2) }}
                                     <div class="small text-muted fw-normal">{{ $methods[$row->payment_method] ?? $row->payment_method }}</div>
                                 </td>
                                 <td class="sp-reason">
@@ -75,10 +81,12 @@
                                             @php
                                                 $next = $row->payment_month ? \Illuminate\Support\Carbon::parse($row->payment_month)->addMonth()->format('Y-m') : now()->format('Y-m');
                                             @endphp
+                                            @if (($row->type ?? 'payment') !== 'attendance')
                                             <button type="button" class="btn btn-sm btn-primary" data-pay="{{ $row->id }}" data-month="{{ $next }}"
                                                 data-label="{{ $row->offline_receipt_no }} · {{ $row->student_custom_id }} · {{ $row->class_name }} · Rs. {{ number_format($row->amount, 2) }}">
                                                 <i class="bi bi-calendar-plus me-1"></i>Pay another month
                                             </button>
+                                            @endif
                                             <button type="button" class="btn btn-sm btn-outline-secondary" data-close="{{ $row->id }}"
                                                 data-label="{{ $row->offline_receipt_no }} · {{ $row->student_custom_id }} · Rs. {{ number_format($row->amount, 2) }}">
                                                 <i class="bi bi-check2 me-1"></i>Given back / done

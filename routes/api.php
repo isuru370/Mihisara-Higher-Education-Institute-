@@ -108,6 +108,7 @@ Route::middleware([
             Route::get('/changes', 'changes')->name('api.offline.changes');
             Route::post('/device', 'registerDevice')->name('api.offline.device');
             Route::post('/sync', 'sync')->name('api.offline.sync');
+            Route::post('/attendance', 'syncAttendance')->name('api.offline.attendance');
         });
 
     Route::post('/re-assign', [

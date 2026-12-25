@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\NewPayment;
 
 use App\Http\Controllers\Controller;
 use App\Services\Offline\OfflinePaymentPack;
+use App\Services\Offline\OfflineAttendanceSync;
 use App\Services\Offline\OfflinePaymentSync;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -138,6 +139,29 @@ class OfflineController extends Controller
             'items.*.payments.*.payment_method' => ['nullable', 'in:cash,card,bank_transfer,online,cheque,other'],
             'items.*.payments.*.note' => ['nullable', 'string'],
             'items.*.payments.*.fee_option_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        return response()->json([
+            'status' => 'success',
+            'results' => $sync->sync($validated['items']),
+        ]);
+    }
+
+    /**
+     * Attendance marked on a phone without internet, sent when it is back.
+     * The answer says, per mark, saved / kept for the admin / send again.
+     */
+    public function syncAttendance(Request $request, OfflineAttendanceSync $sync): JsonResponse
+    {
+        $validated = $request->validate([
+            'items' => ['required', 'array', 'min:1', 'max:100'],
+            'items.*.local_uuid' => ['required', 'uuid'],
+            'items.*.code' => ['required', 'string', 'max:100'],
+            'items.*.class_schedule_id' => ['required', 'integer', 'min:1'],
+            'items.*.attended_at' => ['required', 'date'],
+            'items.*.mark_method' => ['nullable', 'in:qr_mobile,qr_web,manual_mobile,manual_web'],
+            'items.*.user_id' => ['nullable', 'integer'],
+            'items.*.device' => ['nullable', 'string', 'max:12'],
         ]);
 
         return response()->json([
