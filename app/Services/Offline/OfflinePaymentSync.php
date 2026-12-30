@@ -85,15 +85,20 @@ class OfflinePaymentSync
             ->orWhere('temporary_qr_code', trim((string) $row['code']))
             ->first(['id', 'custom_id', 'full_name', 'initial_name']);
 
-        $class = DB::table('student_class_enrollments as e')
-            ->leftJoin('student_classes as c', 'c.id', '=', 'e.student_class_id')
-            ->where('e.id', $row['enrollment_id'])
-            ->value('c.class_name');
+        // a class added offline has no enrollment id (0 or less)
+        $enrollmentId = (int) $row['enrollment_id'] > 0 ? (int) $row['enrollment_id'] : null;
+
+        $class = $enrollmentId
+            ? DB::table('student_class_enrollments as e')
+                ->leftJoin('student_classes as c', 'c.id', '=', 'e.student_class_id')
+                ->where('e.id', $enrollmentId)
+                ->value('c.class_name')
+            : DB::table('student_classes')->where('id', $row['student_class_id'] ?? 0)->value('class_name');
 
         $month = Carbon::parse($row['payment_month'])->startOfMonth();
 
         $existingReceipt = DB::table('payments')
-            ->where('student_class_enrollment_id', $row['enrollment_id'])
+            ->where('student_class_enrollment_id', $enrollmentId ?? 0)
             ->whereDate('payment_month', $month)
             ->where('status', 'completed')
             ->value('receipt_number');
@@ -105,7 +110,7 @@ class OfflinePaymentSync
             'student_id' => $student->id ?? null,
             'student_custom_id' => $student->custom_id ?? $row['code'],
             'student_name' => $student ? ($student->full_name ?: $student->initial_name) : null,
-            'student_class_enrollment_id' => $row['enrollment_id'],
+            'student_class_enrollment_id' => $enrollmentId,
             'class_name' => $class,
             'payment_month' => $month->toDateString(),
             'amount' => $row['amount'],

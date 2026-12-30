@@ -53,6 +53,24 @@ return [
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
         ],
 
+        // Photos / uploaded files backup (php artisan backup:files): a private
+        // Cloudflare R2 bucket (S3 compatible), in this site's own folder
+        // (BACKUP_R2_FOLDER). Never made public.
+        'backup_r2' => [
+            'driver' => 's3',
+            'key' => env('BACKUP_R2_ACCESS_KEY'),
+            'secret' => env('BACKUP_R2_SECRET_KEY'),
+            'region' => env('BACKUP_R2_REGION', 'auto'),
+            'bucket' => env('BACKUP_R2_BUCKET'),
+            // "xxxx.r2.cloudflarestorage.com" works too: https:// is added if missing.
+            'endpoint' => (function (?string $url) {
+                $url = trim((string) $url, " /");
+
+                return $url === '' ? null : (preg_match('#^https?://#i', $url) ? $url : 'https://' . $url);
+            })(env('BACKUP_R2_ENDPOINT')),
+            'use_path_style_endpoint' => true,
+        ],
+
     ],
 
     /*

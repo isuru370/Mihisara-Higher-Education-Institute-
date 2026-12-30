@@ -90,6 +90,13 @@ class OfflinePaymentPack
             'meta' => $meta,
             'students' => (object) $students,
             'aliases' => (object) $aliases,
+            // offline attendance: the classes of today and tomorrow, and who
+            // is marked already (both also come with changes())
+            'schedules' => $this->schedules(),
+            'attended' => (object) $this->attended(),
+            // offline registration: what the register and add-class screens
+            // read online, and the cards not given yet
+            'register' => $this->registerData(),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         File::ensureDirectoryExists(dirname($this->path()));
@@ -135,7 +142,118 @@ class OfflinePaymentPack
             ])
             ->all();
 
-        return ['paid' => $paid, 'deleted' => $deleted];
+        return [
+            'paid' => $paid,
+            'deleted' => $deleted,
+            // the whole list each time (small): a class cancelled or moved
+            // is seen at once
+            'schedules' => $this->schedules(),
+            // cards given since (on another device): not offered offline
+            'cards_used' => DB::table('student_cards')
+                ->where('status', '!=', 'available')
+                ->where('updated_at', '>=', $since)
+                ->limit(5000)
+                ->pluck('qr_code')
+                ->map(fn ($q) => strtoupper((string) $q))
+                ->all(),
+            'attended' => DB::table('student_attendances')
+                ->whereNull('deleted_at')
+                ->where('created_at', '>=', $since)
+                ->limit(5000)
+                ->get(['student_id', 'class_schedule_id'])
+                ->map(fn ($row) => ['student_id' => (int) $row->student_id, 'class_schedule_id' => (int) $row->class_schedule_id])
+                ->all(),
+        ];
+    }
+
+    /**
+     * The classes of today and tomorrow that take attendance (scheduled
+     * or ongoing, active), as the attendance scan shows them.
+     */
+    public function schedules(): array
+    {
+        return DB::table('class_schedules as s')
+            ->leftJoin('student_classes as c', 'c.id', '=', 's.student_class_id')
+            ->leftJoin('teachers as t', 't.id', '=', 'c.teacher_id')
+            ->leftJoin('subjects as sub', 'sub.id', '=', 'c.subject_id')
+            ->leftJoin('grades as g', 'g.id', '=', 'c.grade_id')
+            ->leftJoin('class_category_fees as f', 'f.id', '=', 's.class_category_fee_id')
+            ->leftJoin('class_categories as cat', 'cat.id', '=', 'f.class_category_id')
+            ->leftJoin('class_halls as h', 'h.id', '=', 's.class_hall_id')
+            ->whereBetween('s.class_date', [today()->toDateString(), today()->addDay()->toDateString()])
+            ->whereIn('s.status', ['scheduled', 'ongoing'])
+            ->where('s.is_active', true)
+            ->orderBy('s.class_date')
+            ->orderBy('s.start_time')
+            ->get([
+                's.id', 's.student_class_id', 's.class_category_fee_id', 's.class_date', 's.start_time', 's.end_time',
+                'h.hall_name', 'c.class_name', 't.full_name as teacher', 'sub.subject_name', 'g.grade_name', 'cat.category_name',
+            ])
+            ->map(fn ($row) => [
+                'id' => (int) $row->id,
+                'student_class_id' => (int) $row->student_class_id,
+                'class_category_fee_id' => (int) $row->class_category_fee_id,
+                'class_date' => substr((string) $row->class_date, 0, 10),
+                'start_time' => $row->start_time,
+                'end_time' => $row->end_time,
+                'hall' => $row->hall_name,
+                'class' => [
+                    'id' => (int) $row->student_class_id,
+                    'class_name' => $row->class_name,
+                    'teacher' => $row->teacher,
+                    'subject' => $row->subject_name,
+                    'grade' => $row->grade_name,
+                    'category' => $row->category_name,
+                ],
+            ])
+            ->all();
+    }
+
+    /**
+     * For registering without internet: grades, admissions, the classes
+     * of each grade (the add-class screen's data), and the cards not
+     * given yet.
+     */
+    public function registerData(): array
+    {
+        $grades = \App\Models\Grade::query()->where('is_active', true)->orderBy('id', 'desc')->get(['id', 'grade_name']);
+
+        $classes = [];
+        foreach ($grades as $grade) {
+            try {
+                $classes[(string) $grade->id] = app(\App\Http\Controllers\API\StudentClassController::class)
+                    ->fetchStudentClass((int) $grade->id)
+                    ->getData(true);
+            } catch (\Throwable $e) {
+                Log::warning('Offline pack: classes of a grade left out', ['grade_id' => $grade->id, 'error' => $e->getMessage()]);
+            }
+        }
+
+        return [
+            'grades' => $grades->map(fn ($g) => ['id' => $g->id, 'grade_name' => $g->grade_name])->all(),
+            'admissions' => DB::table('admissions')->where('is_active', true)->orderBy('name')->get(['id', 'name', 'amount'])
+                ->map(fn ($a) => ['id' => (int) $a->id, 'name' => $a->name, 'amount' => (float) $a->amount])->all(),
+            'classes_by_grade' => (object) $classes,
+            'cards' => DB::table('student_cards')->where('status', 'available')->whereNull('student_id')
+                ->orderBy('qr_code')->pluck('qr_code')->map(fn ($q) => strtoupper((string) $q))->all(),
+        ];
+    }
+
+    /** student_id => [class_schedule_id, ...] marked today. */
+    private function attended(): array
+    {
+        $marked = [];
+
+        DB::table('student_attendances as a')
+            ->join('class_schedules as s', 's.id', '=', 'a.class_schedule_id')
+            ->whereNull('a.deleted_at')
+            ->whereBetween('s.class_date', [today()->toDateString(), today()->addDay()->toDateString()])
+            ->get(['a.student_id', 'a.class_schedule_id'])
+            ->each(function ($row) use (&$marked) {
+                $marked[(int) $row->student_id][] = (int) $row->class_schedule_id;
+            });
+
+        return $marked;
     }
 
     /** IDs are looked up without case or spaces (as the scanner types them). */

@@ -30,6 +30,14 @@ class Kernel extends ConsoleKernel
             ->dailyAt('20:00')
             ->timezone('Asia/Colombo');
 
+        // Student photos / uploads -> Cloudflare R2 (only new and changed
+        // files). Does nothing until BACKUP_R2_* is set.
+        $schedule->command('backup:files')
+            ->dailyAt('02:45')
+            ->timezone('Asia/Colombo')
+            ->withoutOverlapping(120)
+            ->when(fn () => \App\Services\Backup\FileBackupService::configured());
+
         // Offline payments: the copy of the payment screen the computers
         // download (payments in between come with the "changes" call)
         $schedule->command('offline:payment-pack')
