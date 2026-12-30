@@ -165,8 +165,8 @@
                                                 <td>
                                                     <span class="action-badge action-{{ strtolower($log->action) }}">
                                                         <i
-                                                            class="bi bi-{{ $log->action == 'export' ? 'download' : 'upload' }} me-1"></i>
-                                                        {{ strtoupper($log->action) }}
+                                                            class="bi bi-{{ $log->action == 'export' ? 'download' : ($log->action == 'files' ? 'images' : 'upload') }} me-1"></i>
+                                                        {{ $log->action == 'files' ? 'PHOTOS' : strtoupper($log->action) }}
                                                     </span>
                                                 </td>
                                                 <td>
