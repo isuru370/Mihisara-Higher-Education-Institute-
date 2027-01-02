@@ -42,7 +42,9 @@ class RegisterInstitute extends Command
             }
 
             $this->info(
-                'Institute registered successfully.'
+                'Institute registered successfully: '
+                . ($this->parentHubService->lastCode ?? '?') . ' - '
+                . (config('services.institute.name') ?: config('app.name'))
             );
 
             return self::SUCCESS;

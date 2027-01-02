@@ -192,6 +192,18 @@ class StudentController extends Controller
         }
     }
 
+    /**
+     * Send the Parent App login (username + new password) to the guardian mobile.
+     */
+    public function sendLogin(Student $student, \App\Services\StudentLoginSender $sender)
+    {
+        try {
+            return back()->with('success', $sender->send($student));
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+    }
+
     public function toggleActive(Student $student)
     {
         DB::beginTransaction();

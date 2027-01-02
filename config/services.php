@@ -48,10 +48,14 @@ return [
 
         'secret' => env('PARENT_HUB_SECRET'),
 
+        // Parent app download link added to the login SMS (optional)
+        'app_link' => env('PARENT_APP_LINK'),
+
     ],
 
     'institute' => [
 
+        // not used: the Parent Hub gives the code (ParentHubService::savedCode)
         'code' => env('INSTITUTE_CODE'),
 
         'name' => env('INSTITUTE_NAME'),

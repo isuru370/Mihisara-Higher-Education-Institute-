@@ -7,6 +7,23 @@ use Illuminate\Support\Facades\Log;
 
 class ParentHubService
 {
+    /**
+     * The code the Parent Hub gave this institute (INS0001...). The hub
+     * makes it from the web address on the first parenthub:register; it is
+     * kept here (app_settings), not typed in .env.
+     */
+    public const CODE_KEY = 'parent_hub_institute_code';
+
+    public static function savedCode(): ?string
+    {
+        $code = \App\Models\AppSetting::get(self::CODE_KEY);
+
+        return filled($code) ? (string) $code : null;
+    }
+
+    /** The code the hub sent back last time (null before the first register) */
+    public ?string $lastCode = null;
+
     public function registerStudent(
         string $username,
         string $studentCustomId
@@ -30,8 +47,10 @@ class ParentHubService
                         'student_custom_id' =>
                         $studentCustomId,
 
-                        'institute_code' =>
-                        config('services.institute.code'),
+                        // the hub finds the institute by its web address
+                        'api_url' => rtrim((string) config('app.url'), '/'),
+
+                        'institute_code' => self::savedCode(),
 
                         'status' => true,
                     ]
@@ -79,14 +98,14 @@ class ParentHubService
                         'secret_key' =>
                         config('services.parent_hub.secret'),
 
-                        'institute_code' =>
-                        config('services.institute.code'),
+                        // null the first time: the hub gives the code and it is saved
+                        'institute_code' => self::savedCode(),
 
                         'institute_name' =>
-                        config('app.name'),
+                        config('services.institute.name') ?: config('app.name'),
 
                         'api_url' =>
-                        config('app.url'),
+                        rtrim((string) config('app.url'), '/'),
 
                         'contact_email' =>
                         config('services.institute.contact_email'),
@@ -112,6 +131,14 @@ class ParentHubService
                 );
 
                 return false;
+            }
+
+            $code = $response->json('data.code');
+            if (filled($code)) {
+                $this->lastCode = (string) $code;
+                if ($code !== self::savedCode()) {
+                    \App\Models\AppSetting::put(self::CODE_KEY, (string) $code);
+                }
             }
 
             return true;
