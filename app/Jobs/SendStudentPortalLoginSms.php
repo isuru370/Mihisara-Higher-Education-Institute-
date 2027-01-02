@@ -36,16 +36,7 @@ class SendStudentPortalLoginSms implements ShouldQueue
 
     public function handle(SmsService $smsService): void
     {
-        $appName = config('app.name');
-
-        $playStoreLink = "https://play.google.com/apps/internaltest/4700199862235636842";
-
-        $message = "{$appName} Student Portal\n\n"
-            . "Username: {$this->username}\n"
-            . "Password: {$this->password}\n\n"
-            . "Download Parent App:\n"
-            . "{$playStoreLink}\n\n"
-            . "Please keep your login details secure.";
+        $message = \App\Support\StudentLoginSms::message($this->username, $this->password);
 
         $response = $smsService->sendSms(
             $this->guardianNumber,

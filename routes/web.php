@@ -286,6 +286,12 @@ Route::middleware([
             StudentController::class
         );
 
+        // Send the Parent App login details to the guardian mobile
+        Route::post(
+            'students/{student}/send-login',
+            [StudentController::class, 'sendLogin']
+        )->middleware('throttle:10,1')->name('students.sendLogin');
+
         // Toggle Active
         Route::patch(
             'students/{student}/toggle-active',

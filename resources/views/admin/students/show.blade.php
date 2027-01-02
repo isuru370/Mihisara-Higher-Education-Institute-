@@ -39,6 +39,15 @@
                 </div>
 
                 <div class="hero-actions">
+                    <form method="POST" action="{{ route('admin.students.sendLogin', $student) }}" style="display:inline"
+                        onsubmit="return confirm('Send the Parent App login to the guardian mobile? A NEW password is made; the old one stops working.');">
+                        @csrf
+                        <button type="submit" class="btn btn-primary custom-btn">
+                            <i class="bi bi-phone-fill me-1"></i>
+                            Send login details
+                        </button>
+                    </form>
+
                     <a href="{{ route('admin.students.edit', $student) }}" class="btn btn-warning custom-btn">
                         <i class="bi bi-pencil-fill me-1"></i>
                         Edit
